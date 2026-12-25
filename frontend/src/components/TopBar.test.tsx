@@ -107,7 +107,12 @@ describe('TopBar', () => {
     const height = form.getByRole('textbox', { name: /^Height/ });
     const range = 'Height above sea level must be between \u2212500 and 9,000 metres.';
     const notNumber = 'Height above sea level must be a number of metres.';
-    for (const [text, message] of [['9001', range], ['-501', range], ['high', notNumber], ['1.000,5', notNumber]] as const) {
+    for (const [text, message] of [
+      ['9001', range],
+      ['-501', range],
+      ['high', notNumber],
+      ['1.000,5', notNumber],
+    ] as const) {
       await type(/^Height/, text);
       await save();
       expect(form.getByText(message).id).toBe(height.getAttribute('aria-describedby'));

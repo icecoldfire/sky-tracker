@@ -15,6 +15,8 @@ import { CATALOGUE_SIZE, CUSTOM_SOURCE, storeCustomObject } from './test/localDa
 import { stubObjectUrls } from './test/objectUrls';
 import { SkyDataError } from './skyData/skyData';
 
+vi.setConfig({ testTimeout: WHOLE_PAGE_TIMEOUT_MS });
+
 const STORAGE_KEY = 'sky-tracker.site.v1';
 const SAVED_SITE = { name: 'Back garden', lat: 50.85, lon: 4.35, elevationM: 62 };
 const STATION = { lat: 51.190437, lon: 4.581456, elevation_m: 9 };
@@ -34,7 +36,9 @@ describe('App: site', () => {
     await user.clear(lat);
     await user.type(lat, '95');
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    expect(within(form).getByText('Latitude must be between \u221290 and 90.').id).toBe(lat.getAttribute('aria-describedby'));
+    expect(within(form).getByText('Latitude must be between \u221290 and 90.').id).toBe(
+      lat.getAttribute('aria-describedby'),
+    );
     expect(document.activeElement).toBe(lat);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
@@ -59,7 +63,14 @@ describe('App: site', () => {
     expect(screen.getByRole('heading', { name: 'Sky over Back garden' })).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'Observing location' })).toBeNull();
     await objectsTable();
-    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({ lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' });
+    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({
+      lat: 50.85,
+      lon: 4.35,
+      elevation_m: 62,
+      min_alt: 20,
+      pointing: null,
+      time: '2026-12-24T18:00:00Z',
+    });
   });
 
   it('starts from the saved location on the next page load and can reset to the station', async () => {
@@ -68,14 +79,21 @@ describe('App: site', () => {
     const station = controlGroup('Station');
     expect(station.getByText('Back garden')).toBeTruthy();
     // The saved location is used for the very first calculation.
-    expect(jobParams(jobs(), 'sky')).toEqual([{ lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' }]);
+    expect(jobParams(jobs(), 'sky')).toEqual([
+      { lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' },
+    ]);
 
     await user.click(station.getByRole('button', { name: 'Change location' }));
     await user.click(screen.getByRole('button', { name: 'Reset to the station' }));
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(await station.findByText('Urania interferometer')).toBeTruthy();
     await objectsTable();
-    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({ ...STATION, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' });
+    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({
+      ...STATION,
+      min_alt: 20,
+      pointing: null,
+      time: '2026-12-24T18:00:00Z',
+    });
   });
 });
 
@@ -100,7 +118,7 @@ describe('App: selecting objects', () => {
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(document.activeElement).toBe(rowButton);
-  }, WHOLE_PAGE_TIMEOUT_MS);
+  });
 
   it('has no accessibility violations with the detail panel open', async () => {
     const { user, container } = await renderApp();
@@ -108,7 +126,7 @@ describe('App: selecting objects', () => {
     const panel = await screen.findByRole('complementary', { name: 'Cygnus A' });
     await within(panel).findByRole('img', { name: /^Altitude of Cygnus A/ });
     await expectNoAxeViolations(container);
-  }, WHOLE_PAGE_TIMEOUT_MS);
+  });
 
   it('opens the detail panel from the dome with the keyboard', async () => {
     const { user } = await renderApp();
@@ -119,7 +137,7 @@ describe('App: selecting objects', () => {
     await user.keyboard(' ');
     expect(await screen.findByRole('heading', { name, level: 2 })).toBeTruthy();
     expect(marker.getAttribute('aria-pressed')).toBe('true');
-  }, WHOLE_PAGE_TIMEOUT_MS);
+  });
 
   it('opens the detail panel from the headline list', async () => {
     const { user } = await renderApp();
@@ -333,7 +351,9 @@ describe('App: settings the browser does not keep', () => {
     await user.click(screen.getByRole('button', { name: 'Save location' }));
     await user.click(change);
     expect(screen.queryByText('Saved in this browser only.')).toBeNull();
-    expect(screen.getByText('The browser did not save this location: it is used until the page is closed.')).toBeTruthy();
+    expect(
+      screen.getByText('The browser did not save this location: it is used until the page is closed.'),
+    ).toBeTruthy();
   });
 });
 
@@ -400,7 +420,11 @@ describe('App: custom objects across browsers', () => {
     await user.upload(within(panel).getByLabelText('Import from file'), file);
 
     await within(panel).findByText(/^Added 1 object: Imported One\./);
-    expect(within(panel).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    expect(
+      within(panel)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
       'Entry 2 (Garden Source): An object with this name exists already.',
       'Entry 3 (Too far north): The declination must be between \u221290° and +90°.',
     ]);

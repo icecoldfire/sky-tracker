@@ -22,7 +22,12 @@ describe('runJob', () => {
     const outcome = runJob(skyJob('2026-12-24T18:00:00Z'));
     expect(outcome).toEqual({
       kind: 'sky',
-      value: service.computeSky(objects, { ...OBSERVER, minAlt: 20, pointing: null, time: new Date('2026-12-24T18:00:00Z') }),
+      value: service.computeSky(objects, {
+        ...OBSERVER,
+        minAlt: 20,
+        pointing: null,
+        time: new Date('2026-12-24T18:00:00Z'),
+      }),
     });
     expect(outcome.kind === 'sky' && outcome.value.positions).toHaveLength(objects.length);
   });
@@ -30,7 +35,11 @@ describe('runJob', () => {
   it('places the observer at the height of the job', () => {
     const moon = objects.filter((object) => object.id === 'moon');
     const at = (elevation_m: number) => {
-      const outcome = runJob({ kind: 'sky', objects: moon, params: { ...SITE, elevation_m, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' } });
+      const outcome = runJob({
+        kind: 'sky',
+        objects: moon,
+        params: { ...SITE, elevation_m, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' },
+      });
       return outcome.kind === 'sky' ? outcome.value.positions[0]?.alt_deg : undefined;
     };
     // The Moon is near enough for a mountain to matter.

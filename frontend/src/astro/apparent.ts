@@ -60,7 +60,8 @@ export function annualAberration(mean: Ecliptic, sunLonDeg: number, t: number): 
   const fromSun = toRadians(sunLonDeg - mean.lonDeg);
   const fromPerihelion = toRadians(earthPerihelionLongitudeDeg(t) - mean.lonDeg);
   const lat = toRadians(mean.latDeg);
-  const dLon = (ABERRATION_CONSTANT_DEG * (eccentricity * Math.cos(fromPerihelion) - Math.cos(fromSun))) / Math.cos(lat);
+  const dLon =
+    (ABERRATION_CONSTANT_DEG * (eccentricity * Math.cos(fromPerihelion) - Math.cos(fromSun))) / Math.cos(lat);
   const dLat = -ABERRATION_CONSTANT_DEG * Math.sin(lat) * (Math.sin(fromSun) - eccentricity * Math.sin(fromPerihelion));
   return { lonDeg: norm360(mean.lonDeg + dLon), latDeg: mean.latDeg + dLat };
 }

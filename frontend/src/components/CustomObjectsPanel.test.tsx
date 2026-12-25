@@ -71,12 +71,16 @@ describe('CustomObjectsPanel', () => {
   });
 
   it('reports a failed export', async () => {
-    const t = setup([alpha], { exportObjects: () => Promise.reject(new SkyDataError('storage', { code: 'stored_unreadable' })) });
+    const t = setup([alpha], {
+      exportObjects: () => Promise.reject(new SkyDataError('storage', { code: 'stored_unreadable' })),
+    });
     await waitFor(() => {
       expect(t.exportButton()).toHaveProperty('disabled', false);
     });
     await t.user.click(t.exportButton());
-    expect(await screen.findByText('The export failed. The custom objects stored in this browser cannot be read.')).toBeTruthy();
+    expect(
+      await screen.findByText('The export failed. The custom objects stored in this browser cannot be read.'),
+    ).toBeTruthy();
     expect(t.saveFile).not.toHaveBeenCalled();
   });
 
@@ -129,7 +133,9 @@ describe('CustomObjectsPanel', () => {
     const t = setup([], { importObjects });
     await t.user.upload(t.fileInput(), jsonFile('x'.repeat(1_000_001)));
     expect(
-      await screen.findByText('Nothing was imported. The file is larger than 1 MB, so it is not an export of custom objects.'),
+      await screen.findByText(
+        'Nothing was imported. The file is larger than 1 MB, so it is not an export of custom objects.',
+      ),
     ).toBeTruthy();
     expect(importObjects).not.toHaveBeenCalled();
   });

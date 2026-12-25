@@ -19,11 +19,13 @@ interface FieldProps {
   numeric?: boolean;
   /** What is wrong with the value, once the user has tried to save it. */
   error: string | null;
+  /** How often the user has tried to save: each time the error is read out again. */
+  attempts: number;
   inputRef: RefObject<HTMLInputElement | null>;
   onChange: (text: string) => void;
 }
 
-function Field({ label, value, numeric = false, error, inputRef, onChange }: FieldProps) {
+function Field({ label, value, numeric = false, error, attempts, inputRef, onChange }: FieldProps) {
   const id = useId();
   return (
     <div className="field">
@@ -42,7 +44,7 @@ function Field({ label, value, numeric = false, error, inputRef, onChange }: Fie
         }}
       />
       {error !== null && (
-        <p id={`${id}-error`} className="field__help field__help--error">
+        <p key={attempts} id={`${id}-error`} className="field__help field__help--error" role="alert">
           {error}
         </p>
       )}
@@ -76,8 +78,8 @@ export function SiteEditor({ initial, overridden, stored, onSave, onReset, onClo
   const [lon, setLon] = useState(initialLon);
   /** The height as typed; null until the user types one. */
   const [typedElevation, setTypedElevation] = useState<string | null>(null);
-  /** The user has tried to save: from then on the fields say what is wrong with them. */
-  const [submitted, setSubmitted] = useState(false);
+  /** How often the user has tried to save: after the first time the fields say what is wrong with them. */
+  const [attempts, setAttempts] = useState(0);
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -106,30 +108,37 @@ export function SiteEditor({ initial, overridden, stored, onSave, onReset, onClo
     lon: lonValue === null ? t('site.notNumber.longitude') : sentence(problems.lon),
     elevationM: elevationValue === null ? t('site.notNumber.elevation') : sentence(problems.elevationM),
   };
-  const shownError = (field: SiteField): string | null => (submitted ? errors[field] : null);
+  const shownError = (field: SiteField): string | null => (attempts > 0 ? errors[field] : null);
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSubmitted(true);
+    setAttempts((n) => n + 1);
     const firstWrong = FIELDS.find((field) => errors[field] !== null);
     if (firstWrong === undefined) {
       onSave(site);
       return;
     }
-    // The field reads out its error when it gets the focus.
     const inputs = { name: nameRef, lat: latRef, lon: lonRef, elevationM: elevationRef };
     inputs[firstWrong].current?.focus();
   };
 
   return (
     <form className="site-editor" aria-label={t('site.title')} noValidate onSubmit={submit}>
-      <Field label={t('site.name')} value={name} error={shownError('name')} inputRef={nameRef} onChange={setName} />
+      <Field
+        label={t('site.name')}
+        value={name}
+        error={shownError('name')}
+        attempts={attempts}
+        inputRef={nameRef}
+        onChange={setName}
+      />
       <div className="site-editor__coords">
         <Field
           label={t('site.latitude')}
           value={lat}
           numeric
           error={shownError('lat')}
+          attempts={attempts}
           inputRef={latRef}
           onChange={setLat}
         />
@@ -138,6 +147,7 @@ export function SiteEditor({ initial, overridden, stored, onSave, onReset, onClo
           value={lon}
           numeric
           error={shownError('lon')}
+          attempts={attempts}
           inputRef={lonRef}
           onChange={setLon}
         />
@@ -146,6 +156,7 @@ export function SiteEditor({ initial, overridden, stored, onSave, onReset, onClo
           value={elevation}
           numeric
           error={shownError('elevationM')}
+          attempts={attempts}
           inputRef={elevationRef}
           onChange={setTypedElevation}
         />

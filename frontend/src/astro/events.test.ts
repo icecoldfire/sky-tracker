@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { meanOfDate } from './coords';
 import {
-  MOVING_SEARCH_DAYS,
   NoCulminationFoundError,
   SCAN_STEP_DAYS,
   events,
@@ -14,6 +13,7 @@ import {
   transitAltitudeDeg,
   visibilityOf,
 } from './events';
+import { MOVING_SEARCH_DAYS } from './limits';
 import { EXTENDED_SEARCH_DAYS } from './limits';
 import { pairwise } from './numeric';
 import { bodyTarget, fixedJ2000, fixedTarget, sampleTarget } from './target';
@@ -102,9 +102,7 @@ describe('fixed sources', () => {
     const transit = events(target, SITE, 20.0, epoch()).nextTransit.jd;
     // Asking again exactly at the transit returns (within rounding) the same instant ...
     const again = events(target, SITE, 20.0, transit).nextTransit.jd;
-    expect(
-      Math.abs(again - transit) < SECOND || Math.abs(again - transit - SIDEREAL_DAY_DAYS) < SECOND,
-    ).toBe(true);
+    expect(Math.abs(again - transit) < SECOND || Math.abs(again - transit - SIDEREAL_DAY_DAYS) < SECOND).toBe(true);
     // ... and one second later the next one, a sidereal day on.
     const later = events(target, SITE, 20.0, transit + SECOND).nextTransit.jd;
     expect(Math.abs(later - transit - SIDEREAL_DAY_DAYS)).toBeLessThan(1e-3 * SECOND);
@@ -299,6 +297,12 @@ describe('numerical scan', () => {
       const analytic = passes(target, SITE, minAlt, t0, t1);
       const scanned = scannedPasses(sampler(target), minAlt, t0, t1);
       expect(scanned, `dec ${dec}`).toHaveLength(analytic.length);
+      // The last one never reaches the limit; each of the others passes and culminates.
+      const isReached = transitAltitudeDeg(dec, SITE.latDeg) >= minAlt;
+      expect(
+        analytic.some((pass) => pass.transits.length > 0),
+        `dec ${dec}`,
+      ).toBe(isReached);
       analytic.forEach((a, index) => {
         const s = scanned[index];
         if (s === undefined) throw new Error('lengths were asserted equal');
@@ -481,9 +485,7 @@ describe('moving bodies', () => {
     assertSame(thrown.fromJd, jd);
     expect(thrown.name).toBe('NoCulminationFoundError');
     expect(thrown.message).toBe('no upper culmination within 2 days of JD 2461399');
-    expect(new NoCulminationFoundError(2_461_398.5).message).toBe(
-      'no upper culmination within 2 days of JD 2461398.5',
-    );
+    expect(new NoCulminationFoundError(2_461_398.5).message).toBe('no upper culmination within 2 days of JD 2461398.5');
   });
 
   it('passes are clipped at the window edges', () => {
@@ -532,8 +534,7 @@ describe('moving bodies', () => {
       const atTransit = sampleTarget(target, ev.nextTransit.jd, SITE);
       expect(Math.abs(atTransit.hourAngleDeg), body).toBeLessThan(0.005);
       expect(Math.abs(atTransit.altDeg - ev.nextTransit.altDeg)).toBeLessThan(1e-9);
-      for (const t of [ev.nextRise, ev.nextSet]) {
-        if (t === null) continue;
+      for (const t of [found(ev.nextRise), found(ev.nextSet)]) {
         expect(t).toBeGreaterThanOrEqual(jd);
         expect(Math.abs(sampleTarget(target, t, SITE).altDeg), body).toBeLessThan(0.005);
       }
@@ -586,7 +587,9 @@ describe('lower culminations', () => {
     const lower = only(whole.lowerTransits);
     expect(lower.altDeg).toBeCloseTo(75 + SITE.latDeg - 90, 0);
     expect(lower.azDeg).toBeCloseTo(0, 6);
-    for (const pass of passes(fixed(100, 30), SITE, 20, epoch(), epoch() + 1)) expect(pass.lowerTransits).toEqual([]);
+    const daily = passes(fixed(100, 30), SITE, 20, epoch(), epoch() + 1);
+    expect(daily.length).toBeGreaterThan(0);
+    for (const pass of daily) expect(pass.lowerTransits).toEqual([]);
   });
 });
 
@@ -624,8 +627,7 @@ describe('the side of the zenith at a culmination', () => {
     // A site under the Moon: at this transit it passes within a degree of the zenith, and between now
     // and then its declination goes past the latitude.
     const { nextTransit: seen } = events(moon, SITE, 0, start);
-    const declinationAt = (jd: number, latDeg: number): number =>
-      sampleTarget(moon, jd, { ...SITE, latDeg }).decDeg;
+    const declinationAt = (jd: number, latDeg: number): number => sampleTarget(moon, jd, { ...SITE, latDeg }).decDeg;
     const latDeg = (declinationAt(start, 25) + declinationAt(seen.jd, 25)) / 2;
     const observer = { ...SITE, latDeg };
     const { nextTransit } = events(moon, observer, 0, start);

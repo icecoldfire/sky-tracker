@@ -185,7 +185,7 @@
     },
     "perObject": "Next transit of each object · above {limit}",
     "fullSchedule": "Full schedule",
-    "noneReaches": "No object shown here reaches {limit}.",
+    "noneReaches": "No object shown here reaches {limit} at its next transit.",
     "object": "Object",
     "transit": "Transit ({zone})",
     "in": "In",
@@ -234,6 +234,8 @@
     },
     "always": "always up",
     "never": "never above {limit}",
+    "alwaysFor": "up for the next {hours} h",
+    "neverFor": "not above {limit} in the next {hours} h",
     "rises": "rises {time}",
     "sets": "sets {time}",
     "noRise": {
@@ -293,6 +295,8 @@
     "above": "Above {limit}",
     "always": "always above {limit}",
     "never": "never above {limit}",
+    "alwaysFor": "above {limit} for the next {hours} h",
+    "neverFor": "not above {limit} in the next {hours} h",
     "riseThenSet": "rises <rise>{rise}</rise>, sets <set>{set}</set>",
     "setThenRise": "sets <set>{set}</set>, rises <rise>{rise}</rise>",
     "notWithinDays": {
@@ -301,6 +305,7 @@
     },
     "pointing": "Dish pointing",
     "neverRises": "This source never rises above the horizon at this location.",
+    "transitsBelowHorizon": "At its next transit this object is below the horizon at this location.",
     "pointingOff": "Dish pointing is off.",
     "beamTransit": "Next transit",
     "beamLowerCulmination": "Next lower culmination",
@@ -309,15 +314,15 @@
     "beamOffset": "Offset from beam centre",
     "inBeam": "In beam",
     "point": "Point dishes at this source",
-    "centred": "The dishes are centred on this transit.",
-    "centredLower": "The dishes are centred on this lower culmination.",
+    "centred": "The dishes are centred on the next transit.",
+    "centredLower": "The dishes are centred on the next lower culmination.",
     "pointEffect": {
-      "south": "Sets the dishes to {elevation} south; the beam width stays {width}.",
-      "north": "Sets the dishes to {elevation} north; the beam width stays {width}."
+      "south": "Sets the dishes to {elevation} south, for the next transit; the beam width stays {width}.",
+      "north": "Sets the dishes to {elevation} north, for the next transit; the beam width stays {width}."
     },
     "pointEffectLower": {
-      "south": "Sets the dishes to {elevation} south, for the lower culmination; the beam width stays {width}.",
-      "north": "Sets the dishes to {elevation} north, for the lower culmination; the beam width stays {width}."
+      "south": "Sets the dishes to {elevation} south, for the next lower culmination, because they point below the pole now; the beam width stays {width}.",
+      "north": "Sets the dishes to {elevation} north, for the next lower culmination, because they point below the pole now; the beam width stays {width}."
     },
     "chartRegion": {
       "one": "Altitude over the next {count} hour",
@@ -418,6 +423,7 @@
       "working": "Working out the sky…",
       "updating": "Updating the sky…",
       "failed": "Could not work out the sky",
+      "unavailable": "Not available: the sky could not be worked out.",
       "updateFailed": "Could not update the sky",
       "showing": "Showing the sky of {time}."
     },
@@ -425,11 +431,11 @@
       "working": "Working out the passes…",
       "updating": "Updating the passes…",
       "failed": "Could not work out the passes",
+      "unavailable": "Not available: the passes could not be worked out.",
       "updateFailed": "Could not update the passes",
       "showing": "Showing the window starting {time}."
     },
     "beam": {
-      "working": "Working out what is in the beam…",
       "failed": "Could not work out what is in the beam"
     },
     "track": {

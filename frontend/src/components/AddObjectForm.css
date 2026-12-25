@@ -24,8 +24,9 @@
   margin-top: calc(var(--fs-label) * var(--lh-body) + var(--sp-1));
 }
 
-.add-object__lookup-result:empty {
-  display: none;
+/* Room for a result of one line, so that the usual one does not move the form. */
+.add-object__lookup-result {
+  min-height: 2.875rem;
 }
 
 .add-object__grid {

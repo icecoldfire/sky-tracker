@@ -185,7 +185,7 @@
     },
     "perObject": "Volgende doorgang van elk object · boven {limit}",
     "fullSchedule": "Volledig schema",
-    "noneReaches": "Geen van de getoonde objecten haalt {limit}.",
+    "noneReaches": "Geen van de getoonde objecten haalt {limit} bij de volgende doorgang.",
     "object": "Naam",
     "transit": "Doorgang ({zone})",
     "in": "Over",
@@ -229,11 +229,16 @@
       "hour_angle": { "text": "Meridiaan", "hint": "Uurhoek, als tijd tot of sinds de meridiaandoorgang" },
       "transit_alt": { "text": "Hoogte bij doorgang", "hint": "Hoogte bij de meridiaandoorgang" },
       "next_transit": { "text": "Volgende doorgang", "hint": "Tijdstip van de volgende meridiaandoorgang" },
-      "rise_set": { "text": "Opkomst / ondergang", "hint": "Eerstvolgende keer dat het object door de minimumhoogte gaat" },
+      "rise_set": {
+        "text": "Opkomst / ondergang",
+        "hint": "Eerstvolgende keer dat het object door de minimumhoogte gaat"
+      },
       "flux": { "text": "Flux 1,4 GHz", "hint": "Fluxdichtheid bij 1,4 GHz, bij benadering" }
     },
     "always": "altijd boven de minimumhoogte",
     "never": "nooit boven {limit}",
+    "alwaysFor": "de komende {hours} u boven de minimumhoogte",
+    "neverFor": "de komende {hours} u niet boven {limit}",
     "rises": "komt op om {time}",
     "sets": "gaat onder om {time}",
     "noRise": {
@@ -293,6 +298,8 @@
     "above": "Boven {limit}",
     "always": "altijd boven {limit}",
     "never": "nooit boven {limit}",
+    "alwaysFor": "de komende {hours} u boven {limit}",
+    "neverFor": "de komende {hours} u niet boven {limit}",
     "riseThenSet": "komt op om <rise>{rise}</rise>, gaat onder om <set>{set}</set>",
     "setThenRise": "gaat onder om <set>{set}</set>, komt op om <rise>{rise}</rise>",
     "notWithinDays": {
@@ -301,6 +308,7 @@
     },
     "pointing": "Richting van de schotels",
     "neverRises": "Deze bron komt op deze plaats nooit boven de horizon.",
+    "transitsBelowHorizon": "Bij de volgende doorgang staat dit object op deze plaats onder de horizon.",
     "pointingOff": "De richting van de schotels wordt niet toegepast.",
     "beamTransit": "Volgende doorgang",
     "beamLowerCulmination": "Volgende onderste culminatie",
@@ -309,15 +317,15 @@
     "beamOffset": "Afwijking van het midden van de bundel",
     "inBeam": "In de bundel",
     "point": "Schotels op deze bron richten",
-    "centred": "De schotels zijn precies op deze doorgang gericht.",
-    "centredLower": "De schotels zijn precies op deze onderste culminatie gericht.",
+    "centred": "De schotels zijn precies op de volgende doorgang gericht.",
+    "centredLower": "De schotels zijn precies op de volgende onderste culminatie gericht.",
     "pointEffect": {
-      "south": "Zet de schotels op {elevation} naar het zuiden; de bundelbreedte blijft {width}.",
-      "north": "Zet de schotels op {elevation} naar het noorden; de bundelbreedte blijft {width}."
+      "south": "Zet de schotels op {elevation} naar het zuiden, voor de volgende doorgang; de bundelbreedte blijft {width}.",
+      "north": "Zet de schotels op {elevation} naar het noorden, voor de volgende doorgang; de bundelbreedte blijft {width}."
     },
     "pointEffectLower": {
-      "south": "Zet de schotels op {elevation} naar het zuiden, voor de onderste culminatie; de bundelbreedte blijft {width}.",
-      "north": "Zet de schotels op {elevation} naar het noorden, voor de onderste culminatie; de bundelbreedte blijft {width}."
+      "south": "Zet de schotels op {elevation} naar het zuiden, voor de volgende onderste culminatie, omdat ze nu onder de pool gericht zijn; de bundelbreedte blijft {width}.",
+      "north": "Zet de schotels op {elevation} naar het noorden, voor de volgende onderste culminatie, omdat ze nu onder de pool gericht zijn; de bundelbreedte blijft {width}."
     },
     "chartRegion": {
       "one": "Hoogte in het komende {count} uur",
@@ -418,6 +426,7 @@
       "working": "De hemel wordt berekend…",
       "updating": "De hemel wordt bijgewerkt…",
       "failed": "De hemel kon niet worden berekend",
+      "unavailable": "Niet beschikbaar: de hemel kon niet worden berekend.",
       "updateFailed": "De hemel kon niet worden bijgewerkt",
       "showing": "Je ziet de hemel van {time}."
     },
@@ -425,11 +434,11 @@
       "working": "De perioden boven de minimumhoogte worden berekend…",
       "updating": "De perioden boven de minimumhoogte worden bijgewerkt…",
       "failed": "De perioden boven de minimumhoogte konden niet worden berekend",
+      "unavailable": "Niet beschikbaar: de perioden boven de minimumhoogte konden niet worden berekend.",
       "updateFailed": "De perioden boven de minimumhoogte konden niet worden bijgewerkt",
       "showing": "Je ziet het tijdvenster vanaf {time}."
     },
     "beam": {
-      "working": "Er wordt berekend wat er in de bundel komt…",
       "failed": "Er kon niet worden berekend wat er in de bundel komt"
     },
     "track": {

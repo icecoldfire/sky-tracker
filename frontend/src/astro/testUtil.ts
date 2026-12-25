@@ -2,9 +2,13 @@
 
 import { expect } from 'vitest';
 import { DEG_PER_HOUR, fromSexagesimal } from './angles';
+import { HOURS_PER_DAY, SIDEREAL_DEG_PER_DAY } from './time';
 
 /** Tolerance for values that should agree up to floating-point rounding. */
 const ROUNDING_TOLERANCE = 1e-9;
+
+/** Rotation of the Earth with respect to the stars, degrees per (solar) hour: 15.041069°. */
+export const SIDEREAL_DEG_PER_HOUR = SIDEREAL_DEG_PER_DAY / HOURS_PER_DAY;
 
 /** Assert that two numbers agree up to floating-point rounding. */
 export function assertClose(actual: number, expected: number): void {

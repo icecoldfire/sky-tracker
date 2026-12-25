@@ -37,7 +37,7 @@ export interface PlaybackSnapshot extends PlaybackState {
 }
 
 /** What the user can do to the playback; time itself is advanced by the controller. */
-export type PlaybackCommand = Exclude<PlaybackAction, { type: 'advance' }>;
+type PlaybackCommand = Exclude<PlaybackAction, { type: 'advance' }>;
 
 export interface PlaybackController {
   getSnapshot: () => PlaybackSnapshot;

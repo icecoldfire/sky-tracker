@@ -4,6 +4,7 @@ import { EXPORT_FILE_NAME, EXPORT_MIME_TYPE, IMPORT_MAX_BYTES } from '../catalog
 import type { ImportReport } from '../catalog/objectTransfer';
 import { useAction } from '../hooks/useAction';
 import { useQuery } from '../hooks/useQuery';
+import { useSlow } from '../hooks/useSlow';
 import { useI18n } from '../i18n/context';
 import { saveTextFile } from '../lib/download';
 import type { SaveTextFile } from '../lib/download';
@@ -55,8 +56,8 @@ export function CustomObjectsPanel({ revision, onChanged, onClose, saveFile = sa
   const { t, problem } = useI18n();
   const id = useId();
   const skyData = useSkyData();
-  const objects = useQuery(`objects|${revision}`, 'objects', (signal) => skyData.objects(signal));
-  const customCount = objects.data?.filter((o) => o.source === 'custom').length;
+  const objects = useQuery(`objects|${revision}`, null, (signal) => skyData.objects(signal));
+  const customCount = objects.answer?.data.filter((o) => o.source === 'custom').length;
 
   const exporting = useAction(useCallback((_: null, signal: AbortSignal) => skyData.exportObjects(signal), [skyData]));
   const importing = useAction(
@@ -74,11 +75,15 @@ export function CustomObjectsPanel({ revision, onChanged, onClose, saveFile = sa
     ),
   );
 
+  const pendingExport = exporting.state.status === 'pending';
+  const pendingImport = importing.state.status === 'pending';
+  const slowImport = useSlow(pendingImport);
+
   const chooseFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.item(0);
     // Forget the choice, so that picking the same file again (after fixing it) is a change too.
     e.target.value = '';
-    if (!file) return;
+    if (!file || pendingImport) return;
     exporting.reset();
     importing.run(file, (report) => {
       if (report.added.length > 0) onChanged();
@@ -91,9 +96,9 @@ export function CustomObjectsPanel({ revision, onChanged, onClose, saveFile = sa
       <p>{t('objects.transferNote')}</p>
       <p className="objects-transfer__count" data-testid="custom-count">
         {customCount === undefined
-          ? objects.error === undefined
+          ? objects.failure === undefined
             ? t('objects.counting')
-            : problem(objects.error.problem)
+            : problem(objects.failure.error.problem)
           : customCount === 0
             ? t('objects.none')
             : t('objects.count', { count: customCount })}
@@ -103,8 +108,10 @@ export function CustomObjectsPanel({ revision, onChanged, onClose, saveFile = sa
         <button
           type="button"
           className="btn"
-          disabled={customCount === undefined || customCount === 0 || exporting.state.status === 'pending'}
+          disabled={customCount === undefined || customCount === 0}
+          aria-disabled={pendingExport}
           onClick={() => {
+            if (pendingExport) return;
             importing.reset();
             exporting.run(null, ({ text }) => {
               saveFile(EXPORT_FILE_NAME, text, EXPORT_MIME_TYPE);
@@ -119,7 +126,7 @@ export function CustomObjectsPanel({ revision, onChanged, onClose, saveFile = sa
             id={`${id}-file`}
             type="file"
             accept=".json,application/json"
-            disabled={importing.state.status === 'pending'}
+            aria-disabled={pendingImport}
             onChange={chooseFile}
           />
         </div>
@@ -139,7 +146,7 @@ export function CustomObjectsPanel({ revision, onChanged, onClose, saveFile = sa
             {t('objects.exportFailed')} {problem(exporting.state.error.problem)}
           </p>
         )}
-        {importing.state.status === 'pending' && <p className="calculation-status">{t('objects.importing')}</p>}
+        {slowImport && <p className="notice notice--info">{t('objects.importing')}</p>}
         {importing.state.status === 'success' && <ImportResult report={importing.state.data} />}
         {importing.state.status === 'error' && (
           <p className="notice notice--error">

@@ -11,14 +11,15 @@ import {
   makeWindowCulmination,
   PASS_IN_PROGRESS,
 } from '../test/fixtures';
-import { isDirectionInBeam, sideFromAzimuth } from './beam';
-import type { Pointing } from './beam';
+import { sideFromAzimuth } from '../astro/pointing';
+import { isDirectionInBeam } from './beam';
+import type { Pointing } from '../astro/pointing';
 import {
-  beamAnswerFor,
   buildBeamSchedule,
   countInBeam,
   crossesBeam,
   isInProgress,
+  isOver,
   upcomingInBeam,
   upcomingTransits,
 } from './beamSchedule';
@@ -28,27 +29,12 @@ const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
 
-describe('beamAnswerFor', () => {
-  const now: Pointing = { elevationDeg: 60, direction: 'south', beamWidthDeg: 5 };
+describe('isOver', () => {
+  const crossing = makeCrossing('2026-12-24T17:30:20Z', '2026-12-24T18:09:40Z');
 
-  it('accepts only an answer for the dishes as they point now', () => {
-    expect(beamAnswerFor(now, { ...now }, false)).toBe('current');
-    // A later update that failed does not make it wrong.
-    expect(beamAnswerFor(now, { ...now }, true)).toBe('current');
-    for (const other of [
-      { ...now, elevationDeg: 61 },
-      { ...now, direction: 'north' } as const,
-      { ...now, beamWidthDeg: 6 },
-      null,
-      undefined,
-    ]) {
-      expect(beamAnswerFor(now, other, false)).toBe('working');
-      expect(beamAnswerFor(now, other, true)).toBe('failed');
-    }
-  });
-
-  it('has nothing to wait for while the pointing is off', () => {
-    expect(beamAnswerFor(null, now, false)).toBe('current');
+  it('is so from the moment the object leaves the beam, not from its culmination', () => {
+    expect(isOver(crossing, Date.parse('2026-12-24T18:09:39Z'))).toBe(false);
+    expect(isOver(crossing, Date.parse('2026-12-24T18:09:41Z'))).toBe(true);
   });
 });
 
@@ -57,12 +43,9 @@ describe('isInProgress', () => {
 
   it('counts the instants of entry and exit as in the beam', () => {
     const at = (iso: string): boolean => isInProgress(crossing, Date.parse(iso));
-    expect(['2026-12-24T17:30:19Z', '2026-12-24T17:30:20Z', '2026-12-24T18:09:40Z', '2026-12-24T18:09:41Z'].map(at)).toEqual([
-      false,
-      true,
-      true,
-      false,
-    ]);
+    expect(
+      ['2026-12-24T17:30:19Z', '2026-12-24T17:30:20Z', '2026-12-24T18:09:40Z', '2026-12-24T18:09:41Z'].map(at),
+    ).toEqual([false, true, true, false]);
   });
 
   it('is not said of a source that stays or misses', () => {
@@ -79,7 +62,10 @@ describe('buildBeamSchedule', () => {
       [late, early],
       [
         makeWindowCulmination({ id: 'late' }, { transit: makeTransit('2026-12-24T22:00:00Z') }),
-        makeWindowCulmination({ id: 'early' }, { transit: makeTransit('2026-12-24T19:30:00Z'), crossing: { kind: 'miss' } }),
+        makeWindowCulmination(
+          { id: 'early' },
+          { transit: makeTransit('2026-12-24T19:30:00Z'), crossing: { kind: 'miss' } },
+        ),
       ],
     );
     expect(entries.map(({ object, pass, crossing }) => [object.id, pass, crossing.kind])).toEqual([
@@ -136,7 +122,9 @@ describe('upcomingInBeam and upcomingTransits', () => {
       makePass({ id: time }, { transits: [makeTransit(time)] }),
     );
     const from = (after: string): number => upcomingTransits(buildTransitSchedule(passes), Date.parse(after)).length;
-    expect([from('2026-12-24T19:00:00Z'), from('2026-12-24T19:00:01Z'), from('2026-12-24T20:00:01Z')]).toEqual([2, 1, 0]);
+    expect([from('2026-12-24T19:00:00Z'), from('2026-12-24T19:00:01Z'), from('2026-12-24T20:00:01Z')]).toEqual([
+      2, 1, 0,
+    ]);
   });
 });
 
@@ -180,7 +168,9 @@ describe('what the lists tell, against the computed sky', () => {
     ({ object, place, which }) => {
       const aim = skyAt(object, place, 0, null, START_MS);
       const [altDeg, azDeg] =
-        which === 'upper' ? [aim.transit_alt_deg, aim.transit_az_deg] : [aim.lower_transit_alt_deg, aim.lower_transit_az_deg];
+        which === 'upper'
+          ? [aim.transit_alt_deg, aim.transit_az_deg]
+          : [aim.lower_transit_alt_deg, aim.lower_transit_az_deg];
       const pointing: Pointing = { elevationDeg: altDeg, direction: sideFromAzimuth(azDeg), beamWidthDeg: 5 };
       const culminationMs = Date.parse(which === 'upper' ? aim.next_transit : aim.next_lower_transit);
 
@@ -211,8 +201,14 @@ describe('what the lists tell, against the computed sky', () => {
           expect(isInProgress(crossing, timeMs)).toBe(Math.abs(minutes) === 5);
           // The timestamps have whole seconds, and the dome goes by the position at that moment.
           const near = 2 * SECOND_MS;
-          expect([entryMs - near, entryMs + near].map((ms) => inBeamAt(object, place, pointing, ms))).toEqual([false, true]);
-          expect([exitMs - near, exitMs + near].map((ms) => inBeamAt(object, place, pointing, ms))).toEqual([true, false]);
+          expect([entryMs - near, entryMs + near].map((ms) => inBeamAt(object, place, pointing, ms))).toEqual([
+            false,
+            true,
+          ]);
+          expect([exitMs - near, exitMs + near].map((ms) => inBeamAt(object, place, pointing, ms))).toEqual([
+            true,
+            false,
+          ]);
         }
       }
     },
@@ -237,7 +233,13 @@ describe('what the lists tell, against the computed sky', () => {
 
   it('names a source that never leaves the beam once in a week', () => {
     const pointing: Pointing = { elevationDeg: NORTH.lat, direction: 'north', beamWidthDeg: 5 };
-    const { beam_culminations } = computePasses([fixed(89.5)], { ...NORTH, minAlt: 20, pointing, from: new Date(START_MS), hours: 168 });
+    const { beam_culminations } = computePasses([fixed(89.5)], {
+      ...NORTH,
+      minAlt: 20,
+      pointing,
+      from: new Date(START_MS),
+      hours: 168,
+    });
     expect(beam_culminations).toMatchObject([
       { crossing: { kind: 'stays' }, starts_before_window: true, ends_after_window: true },
     ]);

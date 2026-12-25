@@ -59,7 +59,9 @@ describe('useAction', () => {
     await waitFor(() => {
       expect(result.current.state.status).toBe('error');
     });
-    expect(result.current.state).toMatchObject({ error: { kind: 'not_found', problem: { code: 'object_not_found', id: 'x' } } });
+    expect(result.current.state).toMatchObject({
+      error: { kind: 'not_found', problem: { code: 'object_not_found', id: 'x' } },
+    });
     expect(onSuccess).not.toHaveBeenCalled();
   });
 

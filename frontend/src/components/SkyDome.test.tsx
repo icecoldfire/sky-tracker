@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Position } from '../model/types';
-import type { Pointing } from '../lib/beam';
+import type { Pointing } from '../astro/pointing';
 import { textRect } from '../lib/dome';
 import type { TextAnchor } from '../lib/dome';
 import { makePosition, TEST_NOW_ISO } from '../test/fixtures';
@@ -13,10 +13,22 @@ const east = makePosition({ id: 'east', name: 'East Source', aliases: [] }, { al
 const low = makePosition({ id: 'low', name: 'Low Source', aliases: [] }, { alt_deg: 10, az_deg: 180, is_up: false });
 const below = makePosition({ id: 'below', name: 'Set Source', aliases: [] }, { alt_deg: -5, az_deg: 0, is_up: false });
 
-function renderDome(positions: Position[], selectedId: string | null = null, minAlt = 20, beam: Pointing | null = null) {
+function renderDome(
+  positions: Position[],
+  selectedId: string | null = null,
+  minAlt = 20,
+  beam: Pointing | null = null,
+) {
   const onSelect = vi.fn();
   renderUi(
-    <SkyDome positions={positions} minAlt={minAlt} timeIso={TEST_NOW_ISO} beam={beam} selectedId={selectedId} onSelect={onSelect} />,
+    <SkyDome
+      positions={positions}
+      minAlt={minAlt}
+      timeIso={TEST_NOW_ISO}
+      beam={beam}
+      selectedId={selectedId}
+      onSelect={onSelect}
+    />,
   );
   return { onSelect };
 }
@@ -33,7 +45,9 @@ describe('SkyDome', () => {
   it('puts east on the left and south at the bottom', () => {
     renderDome([east, low]);
     // alt 45 → half the radius (100): east = (-50, 0); alt 10 south = (0, +88.89).
-    expect(screen.getByRole('button', { name: /^East Source/ }).getAttribute('transform')).toBe('translate(-50.00 0.00)');
+    expect(screen.getByRole('button', { name: /^East Source/ }).getAttribute('transform')).toBe(
+      'translate(-50.00 0.00)',
+    );
     expect(screen.getByRole('button', { name: /^Low Source/ }).getAttribute('transform')).toBe('translate(0.00 88.89)');
   });
 
@@ -46,7 +60,16 @@ describe('SkyDome', () => {
   });
 
   it('draws the dashed minimum-altitude ring, except at 0°', () => {
-    const { unmount } = renderUi(<SkyDome positions={[east]} minAlt={30} timeIso={TEST_NOW_ISO} beam={null} selectedId={null} onSelect={vi.fn()} />);
+    const { unmount } = renderUi(
+      <SkyDome
+        positions={[east]}
+        minAlt={30}
+        timeIso={TEST_NOW_ISO}
+        beam={null}
+        selectedId={null}
+        onSelect={vi.fn()}
+      />,
+    );
     expect(Number(screen.getByTestId('dome-min-alt').getAttribute('r'))).toBeCloseTo(66.667, 2);
     unmount();
     renderDome([east], null, 0);
@@ -131,7 +154,14 @@ describe('SkyDome', () => {
   it('describes the marker with what its name does not say, and announces nothing by itself', async () => {
     const user = userEvent.setup();
     const { container } = renderUi(
-      <SkyDome positions={[east]} minAlt={20} timeIso={TEST_NOW_ISO} beam={null} selectedId={null} onSelect={vi.fn()} />,
+      <SkyDome
+        positions={[east]}
+        minAlt={20}
+        timeIso={TEST_NOW_ISO}
+        beam={null}
+        selectedId={null}
+        onSelect={vi.fn()}
+      />,
     );
     const marker = screen.getByRole('button', { name: /^East Source/ });
     expect(marker.hasAttribute('aria-describedby')).toBe(false);
@@ -190,14 +220,17 @@ describe('SkyDome', () => {
     it('captions the beam and explains it in the legend', () => {
       renderDome([east], null, 20, beam);
       expect(screen.getByText('beam').getAttribute('class')).toBe('dome__beam-label');
-      expect(screen.getByText('Beam of the dishes (18.0° wide); a source inside it is drawn in the beam colour')).toBeTruthy();
+      expect(
+        screen.getByText('Beam of the dishes (18.0° wide); a source inside it is drawn in the beam colour'),
+      ).toBeTruthy();
     });
 
     it('keeps object labels clear of the beam caption', () => {
       const atCaption = makePosition({ id: 'cap', name: 'Caption Source', aliases: [] }, { alt_deg: 45, az_deg: 165 });
       renderDome([atCaption], null, 20, beam);
       const number = (element: Element, name: string): number => Number(element.getAttribute(name));
-      const anchor = (element: Element): TextAnchor => (element.getAttribute('text-anchor') === 'end' ? 'end' : 'start');
+      const anchor = (element: Element): TextAnchor =>
+        element.getAttribute('text-anchor') === 'end' ? 'end' : 'start';
       const caption = screen.getByText('beam');
       const label = screen.getByText('Caption Source');
       const transform = screen.getByRole('button', { name: /^Caption Source/ }).getAttribute('transform') ?? '';
@@ -205,9 +238,18 @@ describe('SkyDome', () => {
 
       const captionBox = textRect(number(caption, 'x'), number(caption, 'y'), anchor(caption), 'beam', 6);
       // Labels are positioned relative to their marker.
-      const labelBox = textRect(markerX + number(label, 'x'), markerY + number(label, 'y'), anchor(label), 'Caption Source', 7);
+      const labelBox = textRect(
+        markerX + number(label, 'x'),
+        markerY + number(label, 'y'),
+        anchor(label),
+        'Caption Source',
+        7,
+      );
       const apart =
-        labelBox.x1 <= captionBox.x0 || captionBox.x1 <= labelBox.x0 || labelBox.y1 <= captionBox.y0 || captionBox.y1 <= labelBox.y0;
+        labelBox.x1 <= captionBox.x0 ||
+        captionBox.x1 <= labelBox.x0 ||
+        labelBox.y1 <= captionBox.y0 ||
+        captionBox.y1 <= labelBox.y0;
       expect(apart).toBe(true);
       // The marker sits just left of the caption on the same line, so a label to its right would
       // run straight through the caption.

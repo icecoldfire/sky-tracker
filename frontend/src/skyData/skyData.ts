@@ -67,7 +67,7 @@ export function toSkyDataError(e: unknown): SkyDataError {
 }
 
 /** The custom objects as the text of an export file. */
-export interface ObjectExport {
+interface ObjectExport {
   text: string;
   /** Number of objects in the file. */
   count: number;

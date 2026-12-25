@@ -4,8 +4,9 @@ import type { Position } from '../model/types';
 import { toRadians } from '../astro/angles';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
-import { isDirectionInBeam, pointingAzimuth } from '../lib/beam';
-import type { Pointing } from '../lib/beam';
+import { pointingAzimuth } from '../astro/pointing';
+import { isDirectionInBeam } from '../lib/beam';
+import type { Pointing } from '../astro/pointing';
 import { altAzToXY, altToRadius, placeLabels, skyCircleOutline, textRect } from '../lib/dome';
 import type { LabelInput, LabelOptions, PlacedLabel, Rect, TextAnchor } from '../lib/dome';
 import { shortName } from '../lib/filter';
@@ -160,7 +161,11 @@ interface Placement {
  * Both arguments must keep their identity between renders that change nothing.
  */
 function usePlacedLabels(inputs: readonly LabelInput[], layout: LabelLayout): ReadonlyMap<string, PlacedLabel> {
-  const [placement, setPlacement] = useState<Placement>(() => ({ inputs, layout, labels: placeLabels(inputs, layout) }));
+  const [placement, setPlacement] = useState<Placement>(() => ({
+    inputs,
+    layout,
+    labels: placeLabels(inputs, layout),
+  }));
   if (placement.inputs === inputs && placement.layout === layout) return placement.labels;
   const previous = new Map([...placement.labels].map(([id, label]) => [id, label.slot]));
   const labels = placeLabels(inputs, { ...layout, previous });
@@ -259,14 +264,14 @@ function DomeMarker({
 }
 
 interface SkyDomeProps {
-  /** Positions to plot; anything at or below the horizon is skipped. */
-  positions: readonly Position[];
+  /** Positions to plot; anything at or below the horizon is skipped. Undefined while they are not known. */
+  positions: readonly Position[] | undefined;
   /**
    * The positions the labels are placed for, when that is not `positions`: during an animation
    * the markers move every frame while the labels are placed anew only a few times a second,
    * and travel with their markers in between.
    */
-  labelPositions?: readonly Position[];
+  labelPositions?: readonly Position[] | undefined;
   minAlt: number;
   /** Instant of the positions (ISO), for the "transit in ..." tooltip line. */
   timeIso: string;
@@ -346,20 +351,22 @@ function useTooltip() {
   };
 }
 
+const NOTHING: readonly Position[] = [];
+
 export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, selectedId, onSelect }: SkyDomeProps) {
   const i18n = useI18n();
   const { t, format } = i18n;
   const transitLineId = useId();
   const { activeId, onHoverChange, onFocusChange } = useTooltip();
 
-  const markers = useMemo(() => markersOf(positions), [positions]);
+  const markers = useMemo(() => markersOf(positions ?? NOTHING), [positions]);
   const beamOutline = useMemo(() => (beam ? beamShape(beam, t('dome.beam')) : null), [beam, t]);
   const captions = useMemo(() => {
     const extra = [minAltCaption(minAlt, i18n), beamOutline?.caption].filter((c) => c !== null && c !== undefined);
     return [...fixedCaptions(i18n), ...extra];
   }, [minAlt, beamOutline, i18n]);
 
-  const labelBasis = labelPositions ?? positions;
+  const labelBasis = labelPositions ?? positions ?? NOTHING;
   const labelInputs = useMemo<LabelInput[]>(
     () =>
       markersOf(labelBasis).map((m) => ({
@@ -435,6 +442,7 @@ export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, sele
           />
         ))}
       </svg>
+      {positions !== undefined && markers.length === 0 && <p className="dome__empty">{t('dome.empty')}</p>}
 
       {active && (
         // Reaches up to the marker, so that the pointer can move onto the tooltip without losing it.
@@ -469,8 +477,6 @@ export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, sele
           </div>
         </div>
       )}
-
-      {markers.length === 0 && <p className="dome__empty">{t('dome.empty')}</p>}
 
       <ul className="dome__legend">
         <li>

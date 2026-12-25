@@ -10,6 +10,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* The width of the page does not depend on whether it is long enough to scroll. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -147,11 +149,12 @@ input[type='datetime-local'] {
   cursor: pointer;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--ink);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   color: var(--muted);
   border-style: dashed;
   cursor: not-allowed;
@@ -177,7 +180,7 @@ input[type='datetime-local'] {
   text-underline-offset: 2px;
 }
 
-.btn--quiet:hover:not(:disabled) {
+.btn--quiet:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--edge);
 }
 
@@ -343,11 +346,11 @@ input[type='range'] {
   color: var(--ink);
 }
 
-/* The chosen option is inverted, bold and underlined, so that it stands out without colour. */
+/* The chosen option is inverted and underlined, so that it stands out without colour. It is not
+   bold: that would make it wider, and move whatever stands beside it at every choice. */
 .segmented__option input:checked + span {
   background: var(--ink);
   color: var(--ground);
-  font-weight: var(--weight-strong);
   text-decoration: underline;
   text-decoration-thickness: var(--emphasis-width);
   text-underline-offset: 3px;

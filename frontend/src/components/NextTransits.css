@@ -14,6 +14,11 @@
   font-size: var(--fs-sm);
 }
 
+/* Room for a full list and the key under it, so that what follows stays put when it gets shorter. */
+.next-transits__body {
+  min-height: 27.5rem;
+}
+
 .next-transits__table td,
 .next-transits__table thead th {
   white-space: nowrap;

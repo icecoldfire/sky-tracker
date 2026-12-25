@@ -2,8 +2,8 @@
 // that direction and of the beam around it, which is taken as a circle with the half-power beam
 // width as its diameter.
 
-import { HALF_TURN_DEG, norm180 } from './angles';
-import { angularSeparationDeg } from './coords';
+import { FULL_TURN_DEG, HALF_TURN_DEG, MAX_DEC_DEG, norm180 } from './angles';
+import { angularSeparationDeg, AZIMUTH_EAST_DEG, AZIMUTH_NORTH_DEG, AZIMUTH_SOUTH_DEG, ZENITH_ALT_DEG } from './coords';
 
 export type MeridianSide = 'south' | 'north';
 
@@ -27,15 +27,13 @@ export const ELEVATION_RANGE = { min: 0, max: 90 } as const;
 /** Beam widths that are accepted, degrees. */
 export const BEAM_WIDTH_RANGE = { min: 0.1, max: 30 } as const;
 
-const ZENITH_DEG = 90;
-
 /**
  * Side of the zenith for a transit azimuth: within 90° of north is north, everything else south.
  * A culmination exactly at the zenith has no side of its own; the engine gives it azimuth 180°, so
  * it counts as south.
  */
 export function sideFromAzimuth(azDeg: number): MeridianSide {
-  return Math.abs(norm180(azDeg)) < ZENITH_DEG ? 'north' : 'south';
+  return Math.abs(norm180(azDeg)) < AZIMUTH_EAST_DEG ? 'north' : 'south';
 }
 
 /**
@@ -55,9 +53,9 @@ export function pointingTarget(pointing: Pointing): MeridianPoint {
  * celestial pole (a lower culmination) the result is folded back into −90…+90.
  */
 export function declinationOf(point: MeridianPoint, latDeg: number): number {
-  const dec = latDeg + meridianAngle(point) - ZENITH_DEG;
-  if (dec > ZENITH_DEG) return HALF_TURN_DEG - dec;
-  if (dec < -ZENITH_DEG) return -HALF_TURN_DEG - dec;
+  const dec = latDeg + meridianAngle(point) - ZENITH_ALT_DEG;
+  if (dec > MAX_DEC_DEG) return HALF_TURN_DEG - dec;
+  if (dec < -MAX_DEC_DEG) return -HALF_TURN_DEG - dec;
   return dec;
 }
 
@@ -66,7 +64,7 @@ export function declinationOf(point: MeridianPoint, latDeg: number): number {
  * culmination, half a sidereal day away from its upper transit.
  */
 export function isBelowPole(point: MeridianPoint, latDeg: number): boolean {
-  return Math.abs(latDeg + meridianAngle(point) - ZENITH_DEG) > ZENITH_DEG;
+  return Math.abs(latDeg + meridianAngle(point) - ZENITH_ALT_DEG) > MAX_DEC_DEG;
 }
 
 /** Declination the dishes point at. */
@@ -83,7 +81,10 @@ export type OffsetDirection =
   | 'across_zenith';
 
 export interface BeamOffset {
-  /** Distance from the centre of the beam along the meridian, degrees, never negative. */
+  /**
+   * Angle on the sky from the centre of the beam, 0–180°: the shorter way round the meridian, which
+   * goes under the horizon for a point further below the opposite horizon than the beam is above its own.
+   */
   distanceDeg: number;
   direction: OffsetDirection;
 }
@@ -91,14 +92,15 @@ export interface BeamOffset {
 /** How far a point on the meridian is from the centre of the beam, and which way. */
 export function beamOffset(point: MeridianPoint, pointing: Pointing): BeamOffset {
   const target = pointingTarget(pointing);
-  const distanceDeg = Math.abs(meridianAngle(point) - meridianAngle(target));
+  const aroundDeg = Math.abs(meridianAngle(point) - meridianAngle(target));
+  const distanceDeg = Math.min(aroundDeg, FULL_TURN_DEG - aroundDeg);
   // The zenith itself is on neither side: from there everything is lower, and it is higher than all.
-  const sidesDiffer = point.side !== target.side && point.altDeg < ZENITH_DEG && target.altDeg < ZENITH_DEG;
+  const sidesDiffer = point.side !== target.side && point.altDeg < ZENITH_ALT_DEG && target.altDeg < ZENITH_ALT_DEG;
   if (sidesDiffer) return { distanceDeg, direction: 'across_zenith' };
   return { distanceDeg, direction: point.altDeg >= target.altDeg ? 'higher' : 'lower' };
 }
 
-const AZIMUTH_OF_SIDE = { south: HALF_TURN_DEG, north: 0 } as const;
+const AZIMUTH_OF_SIDE = { south: AZIMUTH_SOUTH_DEG, north: AZIMUTH_NORTH_DEG } as const;
 
 /** Azimuth the dishes face: due south or due north. */
 export function pointingAzimuth(pointing: Pointing): number {

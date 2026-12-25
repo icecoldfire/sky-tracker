@@ -8,7 +8,7 @@ import { createCustomObjectStore } from '../catalog/customObjectStore';
 import { resolveName } from '../lookup/sesame';
 import type { NewObject } from '../model/types';
 import type { EngineJob, SkyEngine } from '../skyData/engine';
-import { createDirectEngine } from '../skyData/directEngine';
+import { createDirectEngine } from './directEngine';
 import { createLocalSkyData } from '../skyData/localSkyData';
 import { SkyDataError } from '../skyData/skyData';
 import type { SkyData } from '../skyData/skyData';
@@ -30,37 +30,42 @@ export interface TestData {
    * until it is called with null.
    */
   breakEngine: (detail: string | null) => void;
+  /** Keeps every calculation from here on waiting, until the returned function lets them all go. */
+  holdEngine: () => () => void;
 }
 
 interface EngineControl {
   jobs: EngineJob[];
+  /** Resolves when the calculations may go on; null while nothing holds them. */
+  held: Promise<void> | null;
   brokenBy: string | null;
 }
 
-/** The engine that runs in place, which notes every job and fails on demand. */
+/** The engine that runs in place, which notes every job, and waits or fails on demand. */
 function testEngine(control: EngineControl): SkyEngine {
   const engine = createDirectEngine();
-  const admit = (job: EngineJob): void => {
+  const admit = async (job: EngineJob): Promise<void> => {
     control.jobs.push(job);
+    if (control.held !== null) await control.held;
     if (control.brokenBy !== null) {
       throw new SkyDataError('engine', { code: 'engine_failed', detail: control.brokenBy });
     }
   };
   return {
     sky: async (job, signal) => {
-      admit({ kind: 'sky', ...job });
+      await admit({ kind: 'sky', ...job });
       return engine.sky(job, signal);
     },
     passes: async (job, signal) => {
-      admit({ kind: 'passes', ...job });
+      await admit({ kind: 'passes', ...job });
       return engine.passes(job, signal);
     },
     track: async (job, signal) => {
-      admit({ kind: 'track', ...job });
+      await admit({ kind: 'track', ...job });
       return engine.track(job, signal);
     },
     positions: async (job, signal) => {
-      admit({ kind: 'positions', ...job });
+      await admit({ kind: 'positions', ...job });
       return engine.positions(job, signal);
     },
   };
@@ -73,9 +78,7 @@ const addressOf = (input: string | URL | Request): string =>
 function installSesame(): () => string[] {
   const fetchMock = vi.fn<(input: string | URL | Request) => Promise<Response>>((input) => {
     const url = addressOf(input);
-    return isSesameUrl(url)
-      ? fakeSesame(url)
-      : Promise.reject(new TypeError(`the app must not fetch ${url}`));
+    return isSesameUrl(url) ? fakeSesame(url) : Promise.reject(new TypeError(`the app must not fetch ${url}`));
   });
   vi.stubGlobal('fetch', fetchMock);
   return () => fetchMock.mock.calls.map(([input]) => addressOf(input));
@@ -83,7 +86,7 @@ function installSesame(): () => string[] {
 
 /** The local SkyData on jsdom's localStorage, reading whatever a test stored there before. */
 export function installTestData(): TestData {
-  const control: EngineControl = { jobs: [], brokenBy: null };
+  const control: EngineControl = { jobs: [], held: null, brokenBy: null };
   const fetched = installSesame();
   const skyData = createLocalSkyData({
     catalog,
@@ -97,6 +100,16 @@ export function installTestData(): TestData {
     fetched,
     breakEngine: (detail) => {
       control.brokenBy = detail;
+    },
+    holdEngine: () => {
+      let letGo = (): void => undefined;
+      control.held = new Promise((resolve) => {
+        letGo = resolve;
+      });
+      return () => {
+        control.held = null;
+        letGo();
+      };
     },
   };
 }

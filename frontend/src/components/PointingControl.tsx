@@ -1,12 +1,8 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../i18n/context';
-import {
-  beamWidthForDish,
-  H_LINE_WAVELENGTH_M,
-  HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER,
-  pointedDeclination,
-} from '../lib/beam';
-import type { MeridianSide } from '../lib/beam';
+import { pointedDeclination } from '../astro/pointing';
+import { beamWidthForDish, H_LINE_WAVELENGTH_M, HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER } from '../lib/beam';
+import type { MeridianSide } from '../astro/pointing';
 import {
   BEAM_WIDTH_MAX_DEG,
   BEAM_WIDTH_MIN_DEG,
@@ -15,6 +11,7 @@ import {
   parseBeamWidth,
   parseElevation,
   POINTING_DIGITS,
+  roundToPointingStep,
 } from '../lib/pointingStorage';
 import type { PointingSettings } from '../lib/pointingStorage';
 import type { ParseResult } from '../lib/sexagesimal';
@@ -42,7 +39,8 @@ interface Draft {
 }
 
 /**
- * A number of degrees typed as text. Valid input is applied at once; invalid input is left as
+ * A number of degrees typed as text. Valid input is applied at once, rounded to the step the
+ * pointing is set in, and the field shows the rounded value when it is left; invalid input stays as
  * typed and explained, and the last valid value stays in use. The text belongs to that value: when
  * the value is changed elsewhere (the slider, "Point dishes at this source") the text goes.
  */
@@ -67,8 +65,9 @@ function DegreeField({ id, label, value, parse, onValue }: DegreeFieldProps) {
           onChange={(e) => {
             const text = e.target.value;
             const parsed = parse(text);
-            setDraft({ text, value: parsed.ok ? parsed.value : value });
-            if (parsed.ok) onValue(parsed.value);
+            const next = parsed.ok ? roundToPointingStep(parsed.value) : value;
+            setDraft({ text, value: next });
+            if (parsed.ok) onValue(next);
           }}
           onBlur={() => {
             // Valid text is replaced by the tidy value; invalid text stays for the user to fix.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beamWidthForDish, isDirectionInBeam, pointingFor } from './beam';
-import type { Pointing } from './beam';
+import type { Pointing } from '../astro/pointing';
 
 const DISHES: Pointing = { elevationDeg: 60, direction: 'south', beamWidthDeg: 5 };
 

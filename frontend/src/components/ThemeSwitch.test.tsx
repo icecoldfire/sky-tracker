@@ -14,11 +14,11 @@ const options = () => within(screen.getByRole('group', { name: 'Theme' }));
 describe('ThemeSwitch', () => {
   it('offers System, Light and Dark, with System chosen until the user decides', () => {
     renderUi(<ThemeSwitch onSave={vi.fn()} />);
-    expect(options().getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
-      'System',
-      'Light',
-      'Dark',
-    ]);
+    expect(
+      options()
+        .getAllByRole('radio')
+        .map((radio) => radio.parentElement?.textContent),
+    ).toEqual(['System', 'Light', 'Dark']);
     expect(options().getByRole('radio', { name: 'System' })).toHaveProperty('checked', true);
   });
 

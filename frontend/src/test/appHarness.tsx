@@ -1,5 +1,5 @@
 // Shared helpers for the tests that render the whole page.
-import { render, screen, within } from '@testing-library/react';
+import { configure, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement, ReactNode } from 'react';
 import { expect } from 'vitest';
@@ -24,8 +24,15 @@ import { installTestData } from './localData';
 
 const MAX_TAB_STOPS = 300;
 /**
- * Budget for the tests that work through the whole page: walking it with Tab, one key press at a
- * time, or running axe over all of it. Each takes a few seconds, more while other test files run.
+ * How long a query waits for something to appear: enough for the debounce of a slider and a real
+ * recalculation and render of the whole page, also while every other core is running tests.
+ */
+const RECALCULATION_TIMEOUT_MS = 10_000;
+configure({ asyncUtilTimeout: RECALCULATION_TIMEOUT_MS });
+
+/**
+ * Budget for a test of the whole page. It runs the real calculations, some tests half a dozen
+ * times, or walks the page with Tab or axe: a few seconds, more while other test files run.
  */
 export const WHOLE_PAGE_TIMEOUT_MS = 20_000;
 // jsdom has no layout or canvas, so axe cannot measure contrast; styles/tokens.test.ts covers it.

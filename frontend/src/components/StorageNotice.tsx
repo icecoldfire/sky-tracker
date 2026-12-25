@@ -4,48 +4,13 @@ import { useQuery } from '../hooks/useQuery';
 import { useI18n } from '../i18n/context';
 import { saveTextFile } from '../lib/download';
 import type { SaveTextFile } from '../lib/download';
-import type { SaveResult } from '../lib/settingStorage';
 import { useSkyData } from '../skyData/context';
 import './StorageNotice.css';
 
 const RESCUE_FILE_NAME = 'sky-tracker-unreadable-objects.txt';
 const RESCUE_MIME_TYPE = 'text/plain';
 
-/** What each setting of the user is called. */
-const SETTING_NAMES = {
-  site: 'site.title',
-  pointing: 'pointing.title',
-  theme: 'topBar.theme',
-  language: 'topBar.language',
-} as const;
-
-type SettingName = keyof typeof SETTING_NAMES;
-const SETTINGS: readonly SettingName[] = ['site', 'pointing', 'theme', 'language'];
-
-/** For each setting, whether the browser kept it when it was last changed. */
-export type SettingSaves = Readonly<Record<SettingName, SaveResult>>;
-
-/** Says which settings the browser did not keep; nothing while it keeps them all. */
-function SettingsNotice({ saves }: { saves: SettingSaves }) {
-  const { t } = useI18n();
-  const failures = SETTINGS.flatMap((name) => {
-    const result = saves[name];
-    return result.saved ? [] : [{ name: t(SETTING_NAMES[name]), detail: result.detail }];
-  });
-  if (failures.length === 0) return null;
-  const details = new Set(failures.flatMap(({ detail }) => (detail === null ? [] : [detail])));
-  return (
-    <div className="notice notice--info storage-notice" role="status">
-      <strong>{t('storage.settingsNotSaved', { settings: failures.map(({ name }) => name).join(', ') })}</strong>
-      <span>{t('storage.settingsNotSavedNote')}</span>
-      {[...details].map((detail) => (
-        <span key={detail}>{t('storage.browserSays', { detail })}</span>
-      ))}
-    </div>
-  );
-}
-
-interface ObjectsNoticeProps {
+interface StorageNoticeProps {
   /** Changes whenever the custom objects may have changed; the storage is checked again then. */
   revision: number;
   /** Called after unreadable stored objects were discarded. */
@@ -57,24 +22,24 @@ interface ObjectsNoticeProps {
  * Says so when the browser cannot keep the custom objects, or holds some it cannot read. Renders
  * nothing while storage works. Unreadable data is never removed without the user asking for it.
  */
-function ObjectsNotice({ revision, onChanged, saveFile = saveTextFile }: ObjectsNoticeProps) {
+export function StorageNotice({ revision, onChanged, saveFile = saveTextFile }: StorageNoticeProps) {
   const { t, problem } = useI18n();
   const skyData = useSkyData();
   const [confirming, setConfirming] = useState(false);
-  const status = useQuery(`storage|${revision}`, 'storage', (signal) => skyData.storageStatus(signal));
+  const status = useQuery(`storage|${revision}`, null, (signal) => skyData.storageStatus(signal));
   const discard = useAction(
     useCallback((_: null, signal: AbortSignal) => skyData.discardUnreadableObjects(signal), [skyData]),
   );
   const discarding = discard.state.status === 'pending';
 
-  if (status.error) {
+  if (status.failure) {
     return (
       <div className="notice notice--error" role="alert">
-        <strong>{t('storage.checkFailed')}</strong> {problem(status.error.problem)}
+        <strong>{t('storage.checkFailed')}</strong> {problem(status.failure.error.problem)}
       </div>
     );
   }
-  const state = status.data;
+  const state = status.answer?.data;
   if (state === undefined || state.kind === 'ok') return null;
 
   if (state.kind === 'unavailable') {
@@ -113,8 +78,9 @@ function ObjectsNotice({ revision, onChanged, saveFile = saveTextFile }: Objects
             <button
               type="button"
               className="btn btn--danger"
-              disabled={discarding}
+              aria-disabled={discarding}
               onClick={() => {
+                if (discarding) return;
                 discard.run(null, () => {
                   setConfirming(false);
                   onChanged();
@@ -126,9 +92,9 @@ function ObjectsNotice({ revision, onChanged, saveFile = saveTextFile }: Objects
             <button
               type="button"
               className="btn"
-              disabled={discarding}
+              aria-disabled={discarding}
               onClick={() => {
-                setConfirming(false);
+                if (!discarding) setConfirming(false);
               }}
             >
               {t('common.cancel')}
@@ -147,19 +113,5 @@ function ObjectsNotice({ revision, onChanged, saveFile = saveTextFile }: Objects
         )}
       </div>
     </div>
-  );
-}
-
-interface StorageNoticeProps extends ObjectsNoticeProps {
-  saves: SettingSaves;
-}
-
-/** What the browser's storage does not do for the page: keep the settings, or the custom objects. */
-export function StorageNotice({ saves, ...objects }: StorageNoticeProps) {
-  return (
-    <>
-      <SettingsNotice saves={saves} />
-      <ObjectsNotice {...objects} />
-    </>
   );
 }

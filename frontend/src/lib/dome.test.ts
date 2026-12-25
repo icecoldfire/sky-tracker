@@ -200,7 +200,9 @@ describe('placeLabels', () => {
   });
 
   it('never lets two labels, or a label and a foreign marker, overlap in a crowd', () => {
-    const crowd = Array.from({ length: 12 }, (_, i) => marker(`m${i}`, (i % 4) * 9, Math.floor(i / 4) * 6, 'Label', 80 - i));
+    const crowd = Array.from({ length: 12 }, (_, i) =>
+      marker(`m${i}`, (i % 4) * 9, Math.floor(i / 4) * 6, 'Label', 80 - i),
+    );
     const labels = place(crowd);
     expect(labels.size).toBeGreaterThan(0);
     expect(labels.size).toBeLessThan(crowd.length);
@@ -212,7 +214,12 @@ describe('placeLabels', () => {
       for (const other of crowd) {
         if (other.id === a.id) continue;
         const clearance = OPTIONS.markerClearance;
-        const glyph: Rect = { x0: other.x - clearance, y0: other.y - clearance, x1: other.x + clearance, y1: other.y + clearance };
+        const glyph: Rect = {
+          x0: other.x - clearance,
+          y0: other.y - clearance,
+          x1: other.x + clearance,
+          y1: other.y + clearance,
+        };
         expect(intersect(boxOf(labels, a), glyph)).toBe(false);
       }
     }
@@ -225,8 +232,9 @@ describe('placeLabels', () => {
       { x0: -60, y0: -60, x1: 60, y1: -6 },
       { x0: -60, y0: 6, x1: 60, y1: 60 },
     ];
-    const competing = (a: LabelInput, b: LabelInput, selectedId: string | null = null) =>
-      [...place([a, b], { reserved: hemmedIn, selectedId, markerClearance: 0 }).keys()];
+    const competing = (a: LabelInput, b: LabelInput, selectedId: string | null = null) => [
+      ...place([a, b], { reserved: hemmedIn, selectedId, markerClearance: 0 }).keys(),
+    ];
 
     it('prefers the higher object among those above the minimum altitude', () => {
       const high = marker('high', 0, 0, 'High', 70);

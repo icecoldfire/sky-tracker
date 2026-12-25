@@ -41,7 +41,37 @@ interface AltitudeChartProps {
   objectName: string;
 }
 
-export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, windowLabel, objectName }: AltitudeChartProps) {
+type CaptionProps = Pick<AltitudeChartProps, 'minAlt' | 'zoneName' | 'windowLabel'>;
+
+function Caption({ minAlt, zoneName, windowLabel }: CaptionProps) {
+  const { t, format } = useI18n();
+  return (
+    <p className="alt-chart__caption">
+      {t('chart.caption', { window: windowLabel, zone: zoneName, limit: format.deg(minAlt, 0) })}
+    </p>
+  );
+}
+
+/** As high as the chart, for as long as there is no track. */
+export function AltitudeChartSkeleton(caption: CaptionProps) {
+  return (
+    <div className="alt-chart" aria-hidden="true">
+      <div className="alt-chart__blank" style={{ height: HEIGHT }} />
+      <Caption {...caption} />
+    </div>
+  );
+}
+
+export function AltitudeChart({
+  points,
+  minAlt,
+  nowMs,
+  transit,
+  tz,
+  zoneName,
+  windowLabel,
+  objectName,
+}: AltitudeChartProps) {
   const { t, format } = useI18n();
   const [ref, width] = useElementWidth(FALLBACK_WIDTH);
   const clipId = useId();
@@ -93,7 +123,12 @@ export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, wi
       <svg className="alt-chart__svg" width={width} height={HEIGHT} role="img" aria-label={summary}>
         <defs>
           <clipPath id={clipId}>
-            <rect x={plotLeft} y={MARGIN.top} width={Math.max(0, plotRight - plotLeft)} height={Math.max(0, y(minAlt) - MARGIN.top)} />
+            <rect
+              x={plotLeft}
+              y={MARGIN.top}
+              width={Math.max(0, plotRight - plotLeft)}
+              height={Math.max(0, y(minAlt) - MARGIN.top)}
+            />
           </clipPath>
         </defs>
 
@@ -106,7 +141,13 @@ export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, wi
               y1={y(alt)}
               y2={y(alt)}
             />
-            <text className="alt-chart__axis-label" x={plotLeft - AXIS_LABEL_GAP} y={y(alt)} textAnchor="end" dominantBaseline="middle">
+            <text
+              className="alt-chart__axis-label"
+              x={plotLeft - AXIS_LABEL_GAP}
+              y={y(alt)}
+              textAnchor="end"
+              dominantBaseline="middle"
+            >
               {format.deg(alt, 0)}
             </text>
           </g>
@@ -114,8 +155,19 @@ export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, wi
 
         {ticks.map(({ timeMs }) => (
           <g key={timeMs}>
-            <line className="alt-chart__tick" x1={x(timeMs)} x2={x(timeMs)} y1={plotBottom} y2={plotBottom + TICK_LENGTH} />
-            <text className="alt-chart__axis-label" x={x(timeMs)} y={plotBottom + TIME_LABEL_OFFSET} textAnchor="middle">
+            <line
+              className="alt-chart__tick"
+              x1={x(timeMs)}
+              x2={x(timeMs)}
+              y1={plotBottom}
+              y2={plotBottom + TICK_LENGTH}
+            />
+            <text
+              className="alt-chart__axis-label"
+              x={x(timeMs)}
+              y={plotBottom + TIME_LABEL_OFFSET}
+              textAnchor="middle"
+            >
               {format.clockRelative(new Date(timeMs).toISOString(), first.time, tz)}
             </text>
           </g>
@@ -131,7 +183,11 @@ export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, wi
         {nowVisible && (
           <g data-testid="chart-now">
             <line className="alt-chart__now" x1={x(nowMs)} x2={x(nowMs)} y1={MARGIN.top} y2={plotBottom} />
-            <text className="alt-chart__now-label" x={x(nowMs) + NOW_LABEL_OFFSET.x} y={MARGIN.top + NOW_LABEL_OFFSET.y}>
+            <text
+              className="alt-chart__now-label"
+              x={x(nowMs) + NOW_LABEL_OFFSET.x}
+              y={MARGIN.top + NOW_LABEL_OFFSET.y}
+            >
               {t('chart.now')}
             </text>
           </g>
@@ -150,9 +206,7 @@ export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, wi
           </text>
         </g>
       </svg>
-      <p className="alt-chart__caption">
-        {t('chart.caption', { window: windowLabel, zone: zoneName, limit: format.deg(minAlt, 0) })}
-      </p>
+      <Caption minAlt={minAlt} zoneName={zoneName} windowLabel={windowLabel} />
     </div>
   );
 }

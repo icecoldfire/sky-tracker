@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { ObjectKind, Observer, SkyObject } from './model/types';
+import { OBJECT_KINDS } from './catalog/objectShape';
 import { AddObjectForm } from './components/AddObjectForm';
+import { Answer, RowsSkeleton } from './components/Answer';
 import { BeamHeadlines } from './components/BeamHeadlines';
 import { ControlGroup } from './components/ControlGroup';
 import { CustomObjectsPanel } from './components/CustomObjectsPanel';
+import { ErrorNotice } from './components/ErrorNotice';
 import { LiveDome } from './components/LiveDome';
 import { NextTransits } from './components/NextTransits';
 import { ObjectDetail } from './components/ObjectDetail';
@@ -13,16 +16,18 @@ import { PlanControls } from './components/PlanControls';
 import type { TimeMode } from './components/PlanControls';
 import { PlaybackBar } from './components/PlaybackBar';
 import { PointingControl } from './components/PointingControl';
-import { CalculationStatus } from './components/CalculationStatus';
+import { SettingsNotice } from './components/SettingsNotice';
+import type { SettingSaves } from './components/SettingsNotice';
 import { ShowControls } from './components/ShowControls';
 import type { ObjectsPanel } from './components/ShowControls';
 import { StorageNotice } from './components/StorageNotice';
-import type { SettingSaves } from './components/StorageNotice';
 import { TimelineCursor } from './components/TimelineCursor';
 import { TopBar } from './components/TopBar';
 import { TransitSchedule } from './components/TransitSchedule';
+import { WorkingMark, WorkingStatus } from './components/Working';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useDeletions } from './hooks/useDeletions';
+import { useInStep } from './hooks/useInStep';
 import { useNow } from './hooks/useNow';
 import type { Clock } from './hooks/useNow';
 import {
@@ -33,11 +38,14 @@ import {
   useSettledOffset,
 } from './hooks/usePlayback';
 import { useQuery } from './hooks/useQuery';
+import { useSlow } from './hooks/useSlow';
 import { useLanguage } from './i18n/context';
-import { beamAnswerFor, countInBeam } from './lib/beamSchedule';
+import { beamStandingOf, failureNow, standingOf, standingWithMarks } from './lib/answer';
+import type { Settings } from './lib/answer';
+import { countInBeam } from './lib/beamSchedule';
 import type { WindowBeam } from './lib/beamSchedule';
 import { MS_PER_HOUR } from './lib/duration';
-import { DEFAULT_FILTERS, filterCulminations, filterPasses, filterPositions } from './lib/filter';
+import { DEFAULT_FILTERS, filterByObject, reachingObjects } from './lib/filter';
 import type { Filters } from './lib/filter';
 import { toInstant } from './lib/format';
 import type { TimeZoneMode } from './lib/format';
@@ -62,6 +70,10 @@ import { useSkyData } from './skyData/context';
 import './App.css';
 
 const systemClock: Clock = () => new Date();
+
+/** Rows the timeline, the object table and the schedule usually have, for before they are known. */
+const USUAL_ROWS = { timeline: 40, objects: 49, schedule: 47, scheduleInBeam: 10 } as const;
+const SKELETON_ROW_REM = { timeline: 2.1, objects: 3.42 } as const;
 
 /** Where the animation gets its frames from, and whether it may move smoothly. */
 export interface Motion {
@@ -151,9 +163,6 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
   const debouncedPointing = useDebouncedValue(pointing, SLIDER_DEBOUNCE_MS);
   /** Where the dishes point now, for what is drawn at once; null while the pointing is off. */
   const dishes = useMemo(() => appliedPointing(pointing), [pointing]);
-  // Answers stay usable across times, altitudes, pointings and windows (they say which they are for), but
-  // not across sites or catalogue changes: those make older answers wrong, so they end the scope.
-  const scope = `${catalogueRevision}|${JSON.stringify(observer)}`;
   const conditions = {
     ...observer,
     min_alt: debouncedMinAlt,
@@ -161,29 +170,77 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
     pointing: appliedPointing(debouncedPointing.enabled === pointing.enabled ? debouncedPointing : pointing),
   };
   const skyParams = { ...conditions, time: timeIso };
-  const sky = useQuery(`${scope}|${JSON.stringify(skyParams)}`, scope, (signal) => skyData.sky(skyParams, signal));
   const passParams = { ...conditions, from: planIso, hours: windowHours };
-  const passes = useQuery(`${scope}|${JSON.stringify(passParams)}`, scope, (signal) =>
+
+  // The questions the controls ask as they stand, and those that are asked once a slider rests.
+  const place = `${catalogueRevision}|${JSON.stringify(observer)}`;
+  const start = live ? 'live' : planIso;
+  const skyAsked: Settings = { place, plan: JSON.stringify([start, minAlt]), pointing: dishes };
+  const passesAsked: Settings = { place, plan: JSON.stringify([start, minAlt, windowHours]), pointing: dishes };
+  const skySettings: Settings = {
+    place,
+    plan: JSON.stringify([start, debouncedMinAlt]),
+    pointing: conditions.pointing,
+  };
+  const passesSettings: Settings = {
+    place,
+    plan: JSON.stringify([start, debouncedMinAlt, windowHours]),
+    pointing: conditions.pointing,
+  };
+  const skyQuery = useQuery(JSON.stringify([skySettings, skyParams]), skySettings, (signal) =>
+    skyData.sky(skyParams, signal),
+  );
+  const passesQuery = useQuery(JSON.stringify([passesSettings, passParams]), passesSettings, (signal) =>
     skyData.passes(passParams, signal),
   );
+  // One change of a setting usually asks for both; the page changes once, when both have ended.
+  const { skyAnswer, skyFailure, passesAnswer, passesFailure } = useInStep(
+    {
+      skyAnswer: skyQuery.answer,
+      skyFailure: skyQuery.failure,
+      passesAnswer: passesQuery.answer,
+      passesFailure: passesQuery.failure,
+    },
+    !skyQuery.loading && !passesQuery.loading,
+  );
+  const sky = { answer: skyAnswer, failure: skyFailure };
+  const passes = { answer: passesAnswer, failure: passesFailure };
+  const skyResult = skyAnswer?.data;
+  const passesResult = passesAnswer?.data;
+  const skyError = failureNow(skyAsked, sky);
+  const passesError = failureNow(passesAsked, passes);
+  const skyStanding = standingOf(skyAsked, sky);
+  const skyBeamStanding = beamStandingOf(skyAsked, sky);
+  const passesStanding = standingOf(passesAsked, passes);
+  const passesBeamStanding = beamStandingOf(passesAsked, passes);
+  // The dome moves the objects to the time of the animation and draws the minimum altitude itself, both
+  // as the controls have them; only the objects of another place or catalogue are wrong there.
+  const domeStanding = skyStanding === 'updating' && skyAnswer?.settings.place === place ? 'current' : skyStanding;
+  const skySlow = useSlow(skyQuery.loading);
+  const passesSlow = useSlow(passesQuery.loading);
 
-  const positions = sky.data?.positions;
+  const positions = skyResult?.positions;
+  const passList = passesResult?.passes;
+  /** The same for every part of the page. */
+  const reaching = useMemo(() => reachingObjects(positions, passList), [positions, passList]);
   // Filtered on the names in every language, then shown in the one in use.
   const visiblePositions = useMemo(
-    () => filterPositions(positions ?? [], filters).map((p) => ({ ...p, object: i18n.object(p.object) })),
-    [positions, filters, i18n],
+    () =>
+      positions && filterByObject(positions, filters, reaching).map((p) => ({ ...p, object: i18n.object(p.object) })),
+    [positions, filters, reaching, i18n],
   );
-  const passList = passes.data?.passes;
   const visiblePasses = useMemo(
-    () => filterPasses(passList ?? [], filters).map((p) => ({ ...p, object: i18n.object(p.object) })),
-    [passList, filters, i18n],
+    () => passList && filterByObject(passList, filters, reaching).map((p) => ({ ...p, object: i18n.object(p.object) })),
+    [passList, filters, reaching, i18n],
   );
+  // Read apart from the calculations, and every kind there is until then: the filters stay in place.
+  const catalogue = useQuery(`${catalogueRevision}`, null, (signal) => skyData.objects(signal)).answer?.data;
   const kinds = useMemo<ObjectKind[]>(
     () =>
-      [...new Set((positions ?? []).map((p) => p.object.kind))].sort((a, b) =>
+      [...(catalogue ? new Set(catalogue.map((object) => object.kind)) : OBJECT_KINDS)].sort((a, b) =>
         t(`kinds.${a}`).localeCompare(t(`kinds.${b}`), locale),
       ),
-    [positions, t, locale],
+    [catalogue, t, locale],
   );
 
   const selectedPosition = positions?.find((p) => p.object.id === selectedId);
@@ -222,37 +279,49 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
   const noteThemeSave = (theme: SaveResult) => {
     setSaves((all) => ({ ...all, theme }));
   };
-  // What an answer says of the beam is shown only when it is about the dishes as they point now.
-  const passData = passes.data;
-  const passBeamAnswer = beamAnswerFor(dishes, passData?.pointing, passes.error !== undefined);
-  const skyBeamAnswer = beamAnswerFor(dishes, sky.data?.pointing, sky.error !== undefined);
+  const beamFailed = passesBeamStanding === 'failed';
+  // What the answer says of the beam, for the pointing it was worked out for.
   const passBeam = useMemo<WindowBeam | null>(() => {
-    if (dishes === null || passData === undefined) return null;
-    const culminations =
-      passBeamAnswer === 'current' ? filterCulminations(passData.beam_culminations, positions ?? [], filters) : [];
+    if (!pointing.enabled || !passesResult?.pointing || beamFailed) return null;
     return {
-      pointing: dishes,
-      latDeg: passData.site.lat,
-      answer: passBeamAnswer,
-      culminations: culminations.map((c) => ({ ...c, object: i18n.object(c.object) })),
+      pointing: passesResult.pointing,
+      latDeg: passesResult.site.lat,
+      culminations: filterByObject(passesResult.beam_culminations, filters, reaching).map((c) => ({
+        ...c,
+        object: i18n.object(c.object),
+      })),
     };
-  }, [dishes, passData, passBeamAnswer, positions, filters, i18n]);
+  }, [pointing.enabled, passesResult, beamFailed, filters, reaching, i18n]);
+  /** Only the beam could not be worked out: the passes themselves are there. */
+  const onlyBeamFailed = beamFailed && passesStanding !== 'failed';
 
-  const skyZone = sky.data ? zoneAt(sky.data.time) : zoneName;
-  const passZone = passes.data ? zoneAt(passes.data.from) : zoneName;
-  const dataMinAlt = sky.data?.min_alt ?? debouncedMinAlt;
-  const windowLabel = format.windowLength(windowHours);
+  /** The instant the lists are for. */
+  const listsIso = skyResult?.time ?? timeIso;
+  const skyZone = zoneAt(listsIso);
+  const passZone = passesResult ? zoneAt(passesResult.from) : zoneName;
+  const dataMinAlt = skyResult?.min_alt ?? minAlt;
+  const windowLabel = format.windowLength(
+    passesResult ? (Date.parse(passesResult.to) - Date.parse(passesResult.from)) / MS_PER_HOUR : windowHours,
+  );
   /** Objects in the beam at some moment of the window; null while that is not known. */
-  const beamCount = passBeam?.answer === 'current' ? countInBeam(passBeam.culminations) : null;
+  const beamCount = passBeam && countInBeam(passBeam.culminations);
+  const slowText = (): string | null => {
+    if (skySlow) return t(skyResult ? 'status.sky.updating' : 'status.sky.working');
+    if (passesSlow) return t(passesResult ? 'status.passes.updating' : 'status.passes.working');
+    return null;
+  };
 
   const siteLabel = `${site.name} (${format.latLon(site.lat, site.lon)})`;
   const catalogueChanged = () => {
     setCatalogueRevision((r) => r + 1);
   };
-  const deletions = useDeletions((id) => skyData.deleteObject(id), (id) => {
-    setSelectedId((selected) => (selected === id ? null : selected));
-    catalogueChanged();
-  });
+  const deletions = useDeletions(
+    (id) => skyData.deleteObject(id),
+    (id) => {
+      setSelectedId((selected) => (selected === id ? null : selected));
+      catalogueChanged();
+    },
+  );
   const closeObjectsPanel = () => {
     setObjectsPanel(null);
   };
@@ -274,11 +343,8 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
         onThemeSave={noteThemeSave}
       />
 
-      <StorageNotice
-        saves={{ ...saves, language: choiceSaved }}
-        revision={catalogueRevision}
-        onChanged={catalogueChanged}
-      />
+      <WorkingStatus text={slowText()} />
+      <StorageNotice revision={catalogueRevision} onChanged={catalogueChanged} />
 
       <div className="app__columns no-print">
         <div className="app__controls">
@@ -302,7 +368,9 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
             onFiltersChange={setFilters}
             kinds={kinds}
             dataMinAlt={dataMinAlt}
-            counts={sky.data ? { shown: visiblePositions.length, total: sky.data.positions.length } : undefined}
+            counts={
+              visiblePositions && positions ? { shown: visiblePositions.length, total: positions.length } : undefined
+            }
             openPanel={objectsPanel}
             onPanelToggle={(panel) => {
               setObjectsPanel((open) => (open === panel ? null : panel));
@@ -314,32 +382,39 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
           <div className="app__sky-head">
             <h2 id="sky-heading" className="app__sky-title">
               {siteOverride === null ? t('sky.stationTitle') : t('sky.title', { site: siteOverride.name })}
+              <WorkingMark slow={skySlow} />
             </h2>
-            {sky.data && (
-              <p className="app__sky-summary num" data-testid="sky-summary">
-                <span>
-                  {rich(
-                    'sky.above',
-                    {
-                      up: visiblePositions.filter((p) => p.is_up).length,
-                      total: visiblePositions.length,
-                      limit: format.deg(dataMinAlt, 0),
-                    },
-                    { up: (text) => <strong>{text}</strong> },
-                  )}
-                </span>
-                {beamCount !== null && (
+            <Answer
+              standing={standingWithMarks(skyStanding, passesBeamStanding)}
+              skeleton={<p className="app__sky-summary">{'\u00a0'}</p>}
+              failure={null}
+            >
+              {visiblePositions && (
+                <p className="app__sky-summary num" data-testid="sky-summary">
                   <span>
-                    {' \u00b7 '}
                     {rich(
-                      'sky.crossBeam',
-                      { count: beamCount, window: windowLabel },
-                      { beam: (text) => <strong className="in-beam">{text}</strong> },
+                      'sky.above',
+                      {
+                        up: visiblePositions.filter((p) => p.is_up).length,
+                        total: visiblePositions.length,
+                        limit: format.deg(dataMinAlt, 0),
+                      },
+                      { up: (text) => <strong>{text}</strong> },
                     )}
                   </span>
-                )}
-              </p>
-            )}
+                  {beamCount !== null && (
+                    <span>
+                      {' \u00b7 '}
+                      {rich(
+                        'sky.crossBeam',
+                        { count: beamCount, window: windowLabel },
+                        { beam: (text) => <strong className="in-beam">{text}</strong> },
+                      )}
+                    </span>
+                  )}
+                </p>
+              )}
+            </Answer>
           </div>
 
           {objectsPanel === 'add' && (
@@ -356,151 +431,180 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
             <CustomObjectsPanel revision={catalogueRevision} onChanged={catalogueChanged} onClose={closeObjectsPanel} />
           )}
 
-          <CalculationStatus
-            what="sky"
-            loading={sky.loading}
-            hasData={sky.data !== undefined}
-            error={sky.error}
-            showing={
-              sky.stale && sky.data
-                ? t('format.timeInZone', { time: format.dateTime(sky.data.time, tz), zone: skyZone })
-                : undefined
+          <Answer
+            standing={domeStanding}
+            skeleton={null}
+            failure={
+              skyError && <ErrorNotice title={t('status.sky.failed')} error={skyError} onRetry={skyQuery.reload} />
             }
-            onRetry={sky.reload}
-          />
-
-          {sky.data && (
-            <>
-              <LiveDome
-                controller={playback}
-                positions={visiblePositions}
-                observer={observer}
-                planMs={planMs}
-                minAlt={dataMinAlt}
-                beam={dishes}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-              />
-              <PlaybackBar controller={playback} planMs={planMs} lonDeg={site.lon} tz={tz} />
-            </>
-          )}
+          >
+            <LiveDome
+              controller={playback}
+              positions={visiblePositions}
+              observer={observer}
+              planMs={planMs}
+              minAlt={minAlt}
+              beam={dishes}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          </Answer>
+          <PlaybackBar controller={playback} planMs={planMs} lonDeg={site.lon} tz={tz} />
         </main>
 
         <div className="app__beam">
-          {passes.data && (
-            <BeamHeadlines
-              passes={visiblePasses}
-              beam={passBeam}
-              timeIso={timeIso}
-              windowLabel={windowLabel}
-              tz={tz}
-              zoneName={passZone}
-              onSelect={setSelectedId}
-            />
-          )}
-          {sky.data && (
-            <NextTransits
-              positions={visiblePositions}
-              timeIso={sky.data.time}
-              minAlt={dataMinAlt}
-              tz={tz}
-              zoneName={skyZone}
-              showBeam={dishes !== null && skyBeamAnswer === 'current'}
-              onSelect={setSelectedId}
-            />
-          )}
+          <BeamHeadlines
+            state={{ standing: passesBeamStanding, slow: passesSlow }}
+            beamFailed={onlyBeamFailed}
+            passes={visiblePasses}
+            beam={passBeam}
+            timeIso={listsIso}
+            windowLabel={windowLabel}
+            tz={tz}
+            zoneName={passZone}
+            onSelect={setSelectedId}
+          />
+          <NextTransits
+            state={{ standing: standingWithMarks(skyStanding, skyBeamStanding), slow: skySlow }}
+            positions={visiblePositions}
+            timeIso={listsIso}
+            minAlt={dataMinAlt}
+            tz={tz}
+            zoneName={skyZone}
+            showBeam={dishes !== null && skyBeamStanding !== 'failed'}
+            onSelect={setSelectedId}
+          />
         </div>
       </div>
 
       <section className="app__section no-print" aria-labelledby="passes-heading">
         <div className="app__section-head">
           <h2 id="passes-heading" className="label">
-            {t('timeline.title', { limit: format.deg(passes.data?.min_alt ?? debouncedMinAlt, 0) })}
+            {t('timeline.title', { limit: format.deg(passesResult?.min_alt ?? minAlt, 0) })}
+            <WorkingMark slow={passesSlow} />
           </h2>
-          {passes.data && (
-            <p className="app__section-sub num">
-              {t('timeline.range', {
-                from: format.fullDateTime(passes.data.from, tz),
-                to: format.fullDateTime(passes.data.to, tz),
-                zone: passZone,
-              })}
-            </p>
-          )}
+          <p className="app__section-sub num">
+            {passesResult
+              ? t('timeline.range', {
+                  from: format.fullDateTime(passesResult.from, tz),
+                  to: format.fullDateTime(passesResult.to, tz),
+                  zone: passZone,
+                })
+              : '\u00a0'}
+          </p>
         </div>
-        <CalculationStatus
-          what="passes"
-          loading={passes.loading}
-          hasData={passes.data !== undefined}
-          error={passes.error}
-          showing={
-            passes.stale && passes.data
-              ? t('format.timeInZone', { time: format.dateTime(passes.data.from, tz), zone: passZone })
-              : undefined
+        <Answer
+          standing={standingWithMarks(passesStanding, passesBeamStanding)}
+          skeleton={<RowsSkeleton rows={USUAL_ROWS.timeline} rowRem={SKELETON_ROW_REM.timeline} />}
+          failure={
+            passesError && (
+              <ErrorNotice title={t('status.passes.failed')} error={passesError} onRetry={passesQuery.reload} />
+            )
           }
-          onRetry={passes.reload}
-        />
-        {passes.data && (
-          <PassTimeline
-            from={passes.data.from}
-            to={passes.data.to}
-            passes={visiblePasses}
-            nowMs={nowMs}
-            tz={tz}
-            beam={passBeam}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            cursor={<TimelineCursor controller={playback} />}
-            onScrub={(fraction) => {
-              playback.dispatch({ type: 'seek', offsetMs: fraction * windowHours * MS_PER_HOUR });
-            }}
-          />
-        )}
+        >
+          {passesResult && visiblePasses && (
+            <PassTimeline
+              from={passesResult.from}
+              to={passesResult.to}
+              passes={visiblePasses}
+              nowMs={nowMs}
+              tz={tz}
+              beam={passBeam}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              cursor={<TimelineCursor controller={playback} />}
+              onScrub={(fraction) => {
+                playback.dispatch({ type: 'seek', offsetMs: fraction * windowHours * MS_PER_HOUR });
+              }}
+            />
+          )}
+        </Answer>
       </section>
 
-      {sky.data && (
-        <section className="app__section no-print" aria-labelledby="objects-heading">
-          <div className="app__section-head">
-            <h2 id="objects-heading" className="label">
-              {t('table.title')}
-            </h2>
-            <p className="app__section-sub num">
-              {t('format.timeInZone', { time: format.fullDateTime(sky.data.time, tz), zone: skyZone })}
-            </p>
-          </div>
-          <ObjectTable
-            positions={visiblePositions}
-            timeIso={sky.data.time}
-            minAlt={dataMinAlt}
-            tz={tz}
-            zoneName={skyZone}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-          />
-        </section>
-      )}
-
-      {passes.data && (
-        <section id="transit-schedule" className="app__section" aria-labelledby="schedule-heading">
-          <h2 id="schedule-heading" className="label no-print">
-            {t('schedule.title')}
+      <section className="app__section no-print" aria-labelledby="objects-heading">
+        <div className="app__section-head">
+          <h2 id="objects-heading" className="label">
+            {t('table.title')}
+            <WorkingMark slow={skySlow} />
           </h2>
-          <TransitSchedule
-            passes={visiblePasses}
-            from={passes.data.from}
-            to={passes.data.to}
-            nowMs={nowMs}
-            minAlt={passes.data.min_alt}
-            tz={tz}
-            zoneName={passZone}
-            siteLabel={siteLabel}
-            beam={passBeam}
-            showAll={showAllTransits}
-            onShowAllChange={setShowAllTransits}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
+          <p className="app__section-sub num">
+            {skyResult
+              ? t('format.timeInZone', { time: format.fullDateTime(skyResult.time, tz), zone: skyZone })
+              : '\u00a0'}
+          </p>
+        </div>
+        <Answer
+          standing={skyStanding}
+          skeleton={<RowsSkeleton rows={USUAL_ROWS.objects} rowRem={SKELETON_ROW_REM.objects} />}
+          failure={<p className="empty">{t('status.sky.unavailable')}</p>}
+        >
+          {visiblePositions && (
+            <ObjectTable
+              positions={visiblePositions}
+              timeIso={listsIso}
+              minAlt={dataMinAlt}
+              tz={tz}
+              zoneName={skyZone}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          )}
+        </Answer>
+      </section>
+
+      <section id="transit-schedule" className="app__section" aria-labelledby="schedule-heading">
+        <h2 id="schedule-heading" className="label no-print">
+          {t('schedule.title')}
+          <WorkingMark slow={passesSlow} />
+        </h2>
+        <Answer
+          standing={passesBeamStanding}
+          skeleton={<RowsSkeleton rows={dishes ? USUAL_ROWS.scheduleInBeam : USUAL_ROWS.schedule} />}
+          failure={<p className="empty">{t(onlyBeamFailed ? 'status.beam.failed' : 'status.passes.unavailable')}</p>}
+        >
+          {passesResult && visiblePasses && (
+            <TransitSchedule
+              passes={visiblePasses}
+              from={passesResult.from}
+              to={passesResult.to}
+              nowMs={nowMs}
+              minAlt={passesResult.min_alt}
+              tz={tz}
+              zoneName={passZone}
+              siteLabel={siteLabel}
+              beam={passBeam}
+              showAll={showAllTransits}
+              onShowAllChange={setShowAllTransits}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          )}
+        </Answer>
+      </section>
+
+      <div className="app__messages no-print">
+        {skyError && skyResult && skyStanding !== 'failed' && (
+          <ErrorNotice
+            title={t('status.sky.updateFailed')}
+            error={skyError}
+            showing={t('status.sky.showing', {
+              time: t('format.timeInZone', { time: format.dateTime(skyResult.time, tz), zone: skyZone }),
+            })}
+            onRetry={skyQuery.reload}
           />
-        </section>
-      )}
+        )}
+        {passesError && passesResult && passesStanding !== 'failed' && (
+          <ErrorNotice
+            title={t('status.passes.updateFailed')}
+            error={passesError}
+            showing={t('status.passes.showing', {
+              time: t('format.timeInZone', { time: format.dateTime(passesResult.from, tz), zone: passZone }),
+            })}
+            onRetry={passesQuery.reload}
+          />
+        )}
+        <SettingsNotice saves={{ ...saves, language: choiceSaved }} />
+      </div>
 
       {selectedObject && (
         <ObjectDetail
@@ -509,12 +613,13 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
           object={i18n.object(selectedObject)}
           position={selectedPosition}
           observer={observer}
-          timeIso={timeIso}
+          timeIso={listsIso}
           nowMs={nowMs}
           minAlt={dataMinAlt}
           tz={tz}
-          zoneName={zoneName}
-          beamAnswer={skyBeamAnswer}
+          zoneName={skyZone}
+          standing={skyStanding}
+          beamStanding={skyBeamStanding}
           pointing={pointing}
           onPointingChange={changePointing}
           onClose={() => {

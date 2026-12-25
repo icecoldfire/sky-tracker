@@ -68,8 +68,14 @@ describe('buildTimelineRows', () => {
     { start: '2026-12-25T04:00:00Z', end: '2026-12-25T06:00:00Z', transits: [] },
   );
   // First pass has no transit; its second pass transits before everything else.
-  const splitFirst = makePass({ id: 'split', name: 'Split' }, { start: '2026-12-24T18:00:00Z', end: '2026-12-24T18:30:00Z', transits: [] });
-  const splitSecond = makePass({ id: 'split', name: 'Split' }, { start: '2026-12-24T18:45:00Z', transits: [makeTransit('2026-12-24T19:00:00Z')] });
+  const splitFirst = makePass(
+    { id: 'split', name: 'Split' },
+    { start: '2026-12-24T18:00:00Z', end: '2026-12-24T18:30:00Z', transits: [] },
+  );
+  const splitSecond = makePass(
+    { id: 'split', name: 'Split' },
+    { start: '2026-12-24T18:45:00Z', transits: [makeTransit('2026-12-24T19:00:00Z')] },
+  );
 
   it('groups passes per object and sorts rows by earliest transit, transit-less rows last by start', () => {
     const rows = buildTimelineRows([noTransitLater, noTransitFirst, late, earlySecond, early]);
@@ -78,7 +84,7 @@ describe('buildTimelineRows', () => {
     expect(rows[2]?.firstTransitMs).toBeNull();
   });
 
-  it('uses the earliest transit of any of the object\'s passes', () => {
+  it("uses the earliest transit of any of the object's passes", () => {
     const rows = buildTimelineRows([splitFirst, early, splitSecond]);
     expect(rows.map((r) => r.object.id)).toEqual(['split', 'early']);
   });
@@ -103,14 +109,26 @@ describe('buildTransitSchedule', () => {
   it('flattens every transit of every pass into one chronological list', () => {
     const circumpolar = makePass(
       { id: 'a', name: 'A' },
-      { transits: [makeTransit('2026-12-24T19:30:00Z'), makeTransit('2026-12-25T19:26:00Z', { alt_deg: 61, az_deg: 0 })] },
+      {
+        transits: [
+          makeTransit('2026-12-24T19:30:00Z'),
+          makeTransit('2026-12-25T19:26:00Z', { alt_deg: 61, az_deg: 0 }),
+        ],
+      },
     );
     const schedule = buildTransitSchedule([
-      makePass({ id: 'b', name: 'B' }, { transits: [makeTransit('2026-12-25T03:00:00Z', { alt_deg: 40, az_deg: 180 })] }),
+      makePass(
+        { id: 'b', name: 'B' },
+        { transits: [makeTransit('2026-12-25T03:00:00Z', { alt_deg: 40, az_deg: 180 })] },
+      ),
       makePass({ id: 'c', name: 'C' }, { transits: [] }),
       circumpolar,
     ]);
-    expect(schedule.map((e) => `${e.object.id}@${e.transit.time.slice(8, 16)}`)).toEqual(['a@24T19:30', 'b@25T03:00', 'a@25T19:26']);
+    expect(schedule.map((e) => `${e.object.id}@${e.transit.time.slice(8, 16)}`)).toEqual([
+      'a@24T19:30',
+      'b@25T03:00',
+      'a@25T19:26',
+    ]);
     expect(schedule[1]?.transit).toEqual({ time: '2026-12-25T03:00:00Z', alt_deg: 40, az_deg: 180 });
     expect(schedule[2]?.pass).toBe(circumpolar);
     expect(schedule.every((entry) => entry.culmination === 'upper')).toBe(true);
@@ -148,31 +166,78 @@ describe('axis ticks', () => {
     );
 
   it('aligns ticks to round UTC hours', () => {
-    expect(clocks('2026-12-24T18:20:00Z', '2026-12-25T06:00:00Z', 'utc')).toEqual(['20:00', '22:00', '00:00*', '02:00', '04:00', '06:00']);
+    expect(clocks('2026-12-24T18:20:00Z', '2026-12-25T06:00:00Z', 'utc')).toEqual([
+      '20:00',
+      '22:00',
+      '00:00*',
+      '02:00',
+      '04:00',
+      '06:00',
+    ]);
   });
 
   it('aligns ticks to round hours of local time', () => {
-    expect(clocks('2026-12-24T18:00:00Z', '2026-12-25T06:00:00Z', 'local')).toEqual(['20:00', '22:00', '00:00*', '02:00', '04:00', '06:00']);
+    expect(clocks('2026-12-24T18:00:00Z', '2026-12-25T06:00:00Z', 'local')).toEqual([
+      '20:00',
+      '22:00',
+      '00:00*',
+      '02:00',
+      '04:00',
+      '06:00',
+    ]);
   });
 
   it('stays on round local hours when summer time starts', () => {
     // On 28 March 2027 the clock goes from 02:00 to 03:00 at 01:00 UTC.
     const [from, to] = ['2027-03-27T17:00:00Z', '2027-03-28T16:00:00Z'];
-    expect(clocks(from, to, 'local', 9)).toEqual(['18:00', '21:00', '00:00*', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00']);
+    expect(clocks(from, to, 'local', 9)).toEqual([
+      '18:00',
+      '21:00',
+      '00:00*',
+      '03:00',
+      '06:00',
+      '09:00',
+      '12:00',
+      '15:00',
+      '18:00',
+    ]);
     // The skipped hour counts: by the clock the 23 hours are a whole day, with room for 9 ticks.
     expect(clocks(from, to, 'local', 8)).toEqual(['18:00', '00:00*', '06:00', '12:00', '18:00']);
     expect(clocks(from, to, 'utc')).toEqual(['18:00', '21:00', '00:00*', '03:00', '06:00', '09:00', '12:00', '15:00']);
   });
 
   it('leaves out the hour the clock skips', () => {
-    expect(clocks('2027-03-27T22:30:00Z', '2027-03-28T04:00:00Z', 'local')).toEqual(['00:00*', '01:00', '03:00', '04:00', '05:00', '06:00']);
+    expect(clocks('2027-03-27T22:30:00Z', '2027-03-28T04:00:00Z', 'local')).toEqual([
+      '00:00*',
+      '01:00',
+      '03:00',
+      '04:00',
+      '05:00',
+      '06:00',
+    ]);
   });
 
   it('stays on round local hours when summer time ends, and marks the hour that comes twice once', () => {
     // On 25 October 2026 the clock goes from 03:00 back to 02:00 at 01:00 UTC.
     const [from, to] = ['2026-10-24T16:00:00Z', '2026-10-25T17:00:00Z'];
-    expect(clocks(from, to, 'local', 9)).toEqual(['18:00', '21:00', '00:00*', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00']);
-    expect(clocks('2026-10-24T21:30:00Z', '2026-10-25T03:00:00Z', 'local')).toEqual(['00:00*', '01:00', '02:00', '03:00', '04:00']);
+    expect(clocks(from, to, 'local', 9)).toEqual([
+      '18:00',
+      '21:00',
+      '00:00*',
+      '03:00',
+      '06:00',
+      '09:00',
+      '12:00',
+      '15:00',
+      '18:00',
+    ]);
+    expect(clocks('2026-10-24T21:30:00Z', '2026-10-25T03:00:00Z', 'local')).toEqual([
+      '00:00*',
+      '01:00',
+      '02:00',
+      '03:00',
+      '04:00',
+    ]);
   });
 
   it('puts the day boundaries of a week on local midnight across a change of the clock', () => {
@@ -204,7 +269,14 @@ describe('axis ticks', () => {
     it('starts the day once, at 01:00, when the clock skips midnight', () => {
       // In Cairo the clock goes from 24 April 2026 00:00 to 01:00, at 22:00 UTC.
       const inCairo = moveTo('Africa/Cairo');
-      expect(inCairo('2026-04-23T19:30:00Z', '2026-04-24T01:00:00Z')).toEqual(['22:00', '23:00', '01:00*', '02:00', '03:00', '04:00']);
+      expect(inCairo('2026-04-23T19:30:00Z', '2026-04-24T01:00:00Z')).toEqual([
+        '22:00',
+        '23:00',
+        '01:00*',
+        '02:00',
+        '03:00',
+        '04:00',
+      ]);
       const days = axisTicks(Date.parse('2026-04-22T12:00:00Z'), Date.parse('2026-04-25T12:00:00Z'), 'local', 4);
       expect(days.map(({ timeMs, dayStart }) => [new Date(timeMs).toISOString().slice(0, 16), dayStart])).toEqual([
         ['2026-04-22T22:00', true],
@@ -215,7 +287,14 @@ describe('axis ticks', () => {
 
     it('keeps to the limit in a window that starts with the skipped hour', () => {
       const inCairo = moveTo('Africa/Cairo');
-      expect(inCairo('2026-04-23T22:00:00Z', '2026-04-24T13:00:00Z')).toEqual(['01:00*', '03:00', '06:00', '09:00', '12:00', '15:00']);
+      expect(inCairo('2026-04-23T22:00:00Z', '2026-04-24T13:00:00Z')).toEqual([
+        '01:00*',
+        '03:00',
+        '06:00',
+        '09:00',
+        '12:00',
+        '15:00',
+      ]);
     });
 
     it('starts the day once when midnight comes twice', () => {

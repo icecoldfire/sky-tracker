@@ -64,6 +64,17 @@ describe('PointingControl', () => {
     expect(screen.getByRole('slider', { name: 'Elevation slider' })).toHaveProperty('value', '82.3');
   });
 
+  it('rounds a typed elevation to the step, and shows what is applied when the field is left', async () => {
+    const { user, onChange } = renderControl(ON);
+    const field = screen.getByRole('textbox', { name: 'Elevation' });
+    await user.clear(field);
+    await user.type(field, '45.56');
+    expect(field).toHaveProperty('value', '45.56');
+    expect(onChange).toHaveBeenLastCalledWith({ ...ON, elevationDeg: 45.6 });
+    await user.tab();
+    expect(field).toHaveProperty('value', '45.6');
+  });
+
   it('explains an invalid elevation instead of clamping it, and keeps the last valid value in use', async () => {
     const { user, onChange } = renderControl(ON);
     const field = screen.getByRole('textbox', { name: 'Elevation' });
@@ -73,7 +84,9 @@ describe('PointingControl', () => {
 
     expect(field).toHaveProperty('value', '95');
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getByText('The elevation must be between 0° and 90°.').id).toBe(field.getAttribute('aria-describedby'));
+    expect(screen.getByText('The elevation must be between 0° and 90°.').id).toBe(
+      field.getAttribute('aria-describedby'),
+    );
     // "9" was valid on the way; "95" never reached the app.
     expect(onChange).toHaveBeenLastCalledWith({ ...ON, elevationDeg: 9 });
     expect(onChange.mock.calls.every(([next]) => next.elevationDeg <= 90)).toBe(true);
@@ -104,7 +117,11 @@ describe('PointingControl', () => {
   it('moves the elevation with the slider, which is a native range input over 0–90°', () => {
     const { onChange } = renderControl(ON);
     const slider = screen.getByRole('slider', { name: 'Elevation slider' });
-    expect([slider.getAttribute('min'), slider.getAttribute('max'), slider.getAttribute('step')]).toEqual(['0', '90', '0.5']);
+    expect([slider.getAttribute('min'), slider.getAttribute('max'), slider.getAttribute('step')]).toEqual([
+      '0',
+      '90',
+      '0.5',
+    ]);
     // jsdom does not move a range input on arrow keys, so the change is sent directly.
     fireEvent.change(slider, { target: { value: '60.5' } });
     expect(onChange).toHaveBeenLastCalledWith({ ...ON, elevationDeg: 60.5 });

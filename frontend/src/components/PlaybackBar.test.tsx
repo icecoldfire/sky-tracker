@@ -24,7 +24,10 @@ function renderBar({ reducedMotion = false, tz = 'utc' }: { reducedMotion?: bool
   });
   // A sidereal clock that runs at the rate of the ordinary one keeps the read-out predictable.
   const skyData = fakeSkyData({ siderealHoursAt: (_lon, time) => (time.getTime() - PLAN_MS) / MS_PER_HOUR });
-  const view = renderWithSkyData(<PlaybackBar controller={controller} planMs={PLAN_MS} lonDeg={LON} tz={tz} />, skyData);
+  const view = renderWithSkyData(
+    <PlaybackBar controller={controller} planMs={PLAN_MS} lonDeg={LON} tz={tz} />,
+    skyData,
+  );
   /** Lets `ms` of real time pass, one frame at a time. */
   const watch = (ms: number): void => {
     for (let passed = 0; passed < ms; passed += FRAME_MS) {
@@ -87,7 +90,8 @@ describe('PlaybackBar', () => {
 
     await user.click(button('Pause'));
     expect(status()).toBe('Paused');
-    expect(screen.queryByText(/they follow when the animation pauses/)).toBeNull();
+    // The note is always there: one that came and went would move the page at every Play and Pause.
+    expect(screen.getByText(/they follow when the animation pauses/)).toBeTruthy();
     expect(frames.waiting()).toBe(0);
     expect(readout()).toContain('+1h 30m');
   });

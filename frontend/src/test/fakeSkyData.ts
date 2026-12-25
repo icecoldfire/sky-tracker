@@ -4,7 +4,9 @@ import { SkyDataError } from '../skyData/skyData';
 import type { SkyData } from '../skyData/skyData';
 
 const unexpected = (operation: string) => (): Promise<never> =>
-  Promise.reject(new SkyDataError('failed', { code: 'unexpected', detail: `${operation} was not expected in this test` }));
+  Promise.reject(
+    new SkyDataError('failed', { code: 'unexpected', detail: `${operation} was not expected in this test` }),
+  );
 
 export function fakeSkyData(operations: Partial<SkyData> = {}): SkyData {
   return {

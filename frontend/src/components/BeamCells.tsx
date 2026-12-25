@@ -1,11 +1,9 @@
 import { useI18n } from '../i18n/context';
 import { crossingText } from '../i18n/phrases';
-import type { BeamAnswer } from '../lib/beamSchedule';
 import type { TimeZoneMode } from '../lib/format';
 import type { BeamCrossing } from '../model/types';
 import { NoValue } from './NoValue';
 import './BeamCells.css';
-import './CalculationStatus.css';
 
 interface BeamIntervalProps {
   crossing: BeamCrossing;
@@ -29,15 +27,4 @@ export function BeamNotes({ notes }: { notes: readonly string[] }) {
       {note}
     </span>
   ));
-}
-
-/** Said where the crossings of the beam will be, while there are none for the dishes as they point now. */
-export function BeamPending({ answer }: { answer: Exclude<BeamAnswer, 'current'> }) {
-  const { t } = useI18n();
-  return (
-    <p className="calculation-status">
-      {answer === 'working' && <span className="spinner" aria-hidden="true" />}
-      {t(`status.beam.${answer}`)}
-    </p>
-  );
 }

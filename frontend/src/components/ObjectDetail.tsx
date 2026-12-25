@@ -3,25 +3,34 @@ import { EXTENDED_SEARCH_DAYS } from '../astro/limits';
 import type { BeamCulmination, Observer, Position, SkyObject } from '../model/types';
 import type { Deletion } from '../hooks/useDeletions';
 import { useQuery } from '../hooks/useQuery';
+import { useSlow } from '../hooks/useSlow';
 import { useI18n } from '../i18n/context';
 import { beamOffsetText } from '../i18n/phrases';
-import { pointingFor, sideFromAzimuth } from '../lib/beam';
+import { failureNow, standingOf } from '../lib/answer';
+import type { Settings, Standing } from '../lib/answer';
+import { sideFromAzimuth } from '../astro/pointing';
+import { pointingFor, pointsBelowPole } from '../lib/beam';
 import { crossesBeam, isInProgress } from '../lib/beamSchedule';
-import type { BeamAnswer } from '../lib/beamSchedule';
 import { formatDec } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
 import { ELEVATION_MIN_DEG, POINTING_DIGITS, roundToPointingStep } from '../lib/pointingStorage';
 import type { PointingSettings } from '../lib/pointingStorage';
 import { useSkyData } from '../skyData/context';
-import { AltitudeChart } from './AltitudeChart';
-import { BeamInterval, BeamNotes, BeamPending } from './BeamCells';
+import { isFixed, MOVING_SEARCH_HOURS } from '../lib/visibility';
+import { AltitudeChart, AltitudeChartSkeleton } from './AltitudeChart';
+import { Answer, RowsSkeleton } from './Answer';
+import { BeamInterval, BeamNotes } from './BeamCells';
+import { ErrorNotice } from './ErrorNotice';
 import { KindIcon } from './KindGlyph';
 import { NoValue } from './NoValue';
-import { ErrorNotice, CalculationStatus } from './CalculationStatus';
+import { WorkingMark, WorkingStatus } from './Working';
 import './ObjectDetail.css';
 
 const TRACK_HOURS = 24;
 const TRACK_STEP_MIN = 10;
+/** Lines of facts about the beam. */
+const BEAM_FACTS = 3;
+const BEAM_FACT_ROW_REM = 1.75;
 const HEADING_ID = 'object-detail-heading';
 
 interface RiseSetLineProps {
@@ -31,12 +40,17 @@ interface RiseSetLineProps {
   tz: TimeZoneMode;
 }
 
-/** "always" / "never" follow `visibility` alone; a missing crossing time is shown as a dash. */
+/**
+ * "always" / "never" follow `visibility` alone, which looks only so far ahead for a moving body; a
+ * missing crossing time is shown as a dash.
+ */
 function RiseSetLine({ position, minAlt, timeIso, tz }: RiseSetLineProps) {
   const { t, rich, format } = useI18n();
   const limit = format.deg(minAlt, 0);
-  if (position.visibility === 'always') return t('detail.always', { limit });
-  if (position.visibility === 'never') return t('detail.never', { limit });
+  const fixed = isFixed(position.object);
+  const ahead = { limit, hours: MOVING_SEARCH_HOURS };
+  if (position.visibility === 'always') return fixed ? t('detail.always', { limit }) : t('detail.alwaysFor', ahead);
+  if (position.visibility === 'never') return fixed ? t('detail.never', { limit }) : t('detail.neverFor', ahead);
   const { next_rise: rise, next_set: set } = position;
   const time = (iso: string | null) => (text: string) =>
     iso === null ? <NoValue label={t('detail.notWithinDays', { count: EXTENDED_SEARCH_DAYS })} /> : text;
@@ -49,9 +63,10 @@ function RiseSetLine({ position, minAlt, timeIso, tz }: RiseSetLineProps) {
 
 interface BeamStatusProps {
   position: Position;
-  /** Whether what `position` says of the beam is about the dishes as they point now. */
-  beamAnswer: BeamAnswer;
+  /** How what `position` says of the beam stands to the dishes as they point now. */
+  standing: Standing;
   pointing: PointingSettings;
+  latDeg: number;
   onPointingChange: (next: PointingSettings) => void;
   timeIso: string;
   tz: TimeZoneMode;
@@ -112,35 +127,36 @@ function BeamFacts({ culmination: entry, timeIso, tz }: BeamFactsProps) {
 }
 
 /**
- * How the object relates to the beam, and a way to aim the dishes at it. With the pointing on that
- * is about the culmination that was worked out for it: the upper transit, or the lower culmination
- * when the dishes point below the pole. With the pointing off the dishes are aimed at the next
- * upper transit.
+ * The culmination to aim the dishes at: the next upper transit, or the next lower culmination while
+ * the dishes point below the pole and the object is above the horizon there. It follows from where
+ * the dishes point now, not from what was last worked out for the beam: that may be about a transit
+ * that is over, or about another pointing.
  */
-function BeamStatus({ position, beamAnswer, pointing, onPointingChange, timeIso, tz }: BeamStatusProps) {
+function aimFor(position: Position, pointing: PointingSettings, latDeg: number) {
+  if (pointing.enabled && pointsBelowPole(pointing, latDeg) && position.lower_transit_alt_deg >= ELEVATION_MIN_DEG) {
+    return { lower: true, altDeg: position.lower_transit_alt_deg, azDeg: position.lower_transit_az_deg };
+  }
+  return { lower: false, altDeg: position.transit_alt_deg, azDeg: position.transit_az_deg };
+}
+
+/** How the object relates to the beam, and a way to aim the dishes at it. */
+function BeamStatus({ position, standing, pointing, latDeg, onPointingChange, timeIso, tz }: BeamStatusProps) {
   const { t, format } = useI18n();
-  // While the crossings are worked out for another pointing, the culmination known is still one to aim at.
-  const known = pointing.enabled ? position.beam?.culmination : undefined;
-  // An object can be in the beam around a lower culmination that is itself just under the horizon.
-  const aim = known !== undefined && known.transit.alt_deg >= ELEVATION_MIN_DEG ? known : undefined;
-  const lower = aim?.culmination === 'lower';
-  const { alt_deg: altDeg, az_deg: azDeg } = aim?.transit ?? {
-    alt_deg: position.transit_alt_deg,
-    az_deg: position.transit_az_deg,
-  };
+  const { lower, altDeg, azDeg } = aimFor(position, pointing, latDeg);
   const reachable = altDeg >= ELEVATION_MIN_DEG;
   const exact = pointingFor({ altDeg, side: sideFromAzimuth(azDeg) }, pointing.beamWidthDeg);
   // The dishes are set in steps of 0.1°, so the target is the nearest step to the culmination.
   const target = { ...exact, elevationDeg: roundToPointingStep(exact.elevationDeg) };
   const centred =
     pointing.enabled && pointing.direction === target.direction && pointing.elevationDeg === target.elevationDeg;
+  const aimable = reachable && !centred;
   const effect = {
     elevation: format.deg(target.elevationDeg, POINTING_DIGITS),
     width: format.deg(pointing.beamWidthDeg, POINTING_DIGITS),
   };
 
   const help = (): string => {
-    if (!reachable) return t('detail.neverRises');
+    if (!reachable) return t(isFixed(position.object) ? 'detail.neverRises' : 'detail.transitsBelowHorizon');
     if (centred) return t(lower ? 'detail.centredLower' : 'detail.centred');
     return t(`detail.${lower ? 'pointEffectLower' : 'pointEffect'}.${target.direction}`, effect);
   };
@@ -148,15 +164,24 @@ function BeamStatus({ position, beamAnswer, pointing, onPointingChange, timeIso,
   return (
     <section className="detail__beam" aria-labelledby="detail-beam-heading">
       <h3 id="detail-beam-heading">{t('detail.pointing')}</h3>
-      {pointing.enabled && beamAnswer !== 'current' && <BeamPending answer={beamAnswer} />}
-      {known !== undefined && beamAnswer === 'current' && <BeamFacts culmination={known} timeIso={timeIso} tz={tz} />}
-      {!pointing.enabled && <p className="field__help">{t('detail.pointingOff')}</p>}
+      {pointing.enabled ? (
+        <Answer
+          standing={standing}
+          skeleton={<RowsSkeleton rows={BEAM_FACTS} rowRem={BEAM_FACT_ROW_REM} />}
+          failure={<p className="field__help">{t('status.beam.failed')}</p>}
+        >
+          {position.beam ? <BeamFacts culmination={position.beam.culmination} timeIso={timeIso} tz={tz} /> : undefined}
+        </Answer>
+      ) : (
+        <p className="field__help">{t('detail.pointingOff')}</p>
+      )}
       <button
         type="button"
         className="btn"
-        disabled={centred || !reachable}
+        // Not disabled: pressing it makes it so, and it would lose the focus.
+        aria-disabled={!aimable}
         onClick={() => {
-          onPointingChange({ ...target, enabled: true });
+          if (aimable) onPointingChange({ ...target, enabled: true });
         }}
       >
         {t('detail.point')}
@@ -177,8 +202,9 @@ interface ObjectDetailProps {
   minAlt: number;
   tz: TimeZoneMode;
   zoneName: string;
-  /** Whether what `position` says of the beam is about the dishes as they point now. */
-  beamAnswer: BeamAnswer;
+  /** How `position` stands to what the controls ask now, and what it says of the beam. */
+  standing: Standing;
+  beamStanding: Standing;
   pointing: PointingSettings;
   /** Sets the dish pointing. */
   onPointingChange: (next: PointingSettings) => void;
@@ -198,7 +224,8 @@ export function ObjectDetail({
   minAlt,
   tz,
   zoneName,
-  beamAnswer,
+  standing,
+  beamStanding,
   pointing,
   onPointingChange,
   deletion,
@@ -210,29 +237,32 @@ export function ObjectDetail({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  // Move focus into the panel when it opens or switches object; give it back on close.
+  // The panel takes the focus when it opens and gives it back when it closes. The page under it
+  // stays where it was scrolled to.
   useEffect(() => {
     const previous = document.activeElement;
+    headingRef.current?.focus({ preventScroll: true });
     return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, [object.id]);
 
   const trackParams = { ...observer, id: object.id, from: timeIso, hours: TRACK_HOURS, step_min: TRACK_STEP_MIN };
-  // A track stays usable while only the start time moves; another object or site ends the scope.
-  const track = useQuery(JSON.stringify(trackParams), JSON.stringify({ ...observer, id: object.id }), (signal) =>
-    skyData.track(trackParams, signal),
-  );
+  // Only for another place is a track wrong; one that starts a little earlier says so on its axis.
+  const trackSettings: Settings = { place: JSON.stringify(observer), plan: '', pointing: null };
+  const track = useQuery(JSON.stringify(trackParams), trackSettings, (signal) => skyData.track(trackParams, signal));
+  const trackStanding = standingOf(trackSettings, track);
+  const trackError = failureNow(trackSettings, track);
+  const trackData = track.answer?.data;
+  const trackSlow = useSlow(track.loading);
 
   const deleting = deletion?.status === 'pending';
 
   const transitTime = position?.next_transit;
   const transitAlt = position?.transit_alt_deg;
   const transit = useMemo(
-    () => (transitTime === undefined || transitAlt === undefined ? undefined : { time: transitTime, altDeg: transitAlt }),
+    () =>
+      transitTime === undefined || transitAlt === undefined ? undefined : { time: transitTime, altDeg: transitAlt },
     [transitTime, transitAlt],
   );
 
@@ -259,88 +289,95 @@ export function ObjectDetail({
 
       {object.description !== '' && <p className="detail__description">{object.description}</p>}
 
-      {position && (
-        <dl className="detail__key">
-          <div>
-            <dt>{t('detail.nextTransit', { zone: zoneName })}</dt>
-            <dd className="num">{format.clockRelative(position.next_transit, timeIso, tz)}</dd>
-          </div>
-          <div>
-            <dt>{t('detail.transitAltitude')}</dt>
-            <dd className="num">{format.deg(position.transit_alt_deg)}</dd>
-          </div>
-        </dl>
-      )}
+      <Answer standing={standing} skeleton={null} failure={<p className="empty">{t('status.sky.unavailable')}</p>}>
+        <div className="detail__place">
+          {position && (
+            <dl className="detail__key">
+              <div>
+                <dt>{t('detail.nextTransit', { zone: zoneName })}</dt>
+                <dd className="num">{format.clockRelative(position.next_transit, timeIso, tz)}</dd>
+              </div>
+              <div>
+                <dt>{t('detail.transitAltitude')}</dt>
+                <dd className="num">{format.deg(position.transit_alt_deg)}</dd>
+              </div>
+            </dl>
+          )}
 
-      <dl className="detail__facts">
-        {object.aliases.length > 0 && (
-          <div>
-            <dt>{t('detail.aliases')}</dt>
-            <dd>{object.aliases.join(', ')}</dd>
-          </div>
-        )}
-        {catalogueCoords ? (
-          <>
-            <div>
-              <dt>{t('detail.raJ2000')}</dt>
-              <dd className="num">{format.ra(object.ra_deg)}</dd>
-            </div>
-            <div>
-              <dt>{t('detail.decJ2000')}</dt>
-              <dd className="num">{formatDec(object.dec_deg)}</dd>
-            </div>
-          </>
-        ) : (
-          position && (
-            <>
+          <dl className="detail__facts">
+            {object.aliases.length > 0 && (
               <div>
-                <dt>{t('detail.raOfDate')}</dt>
-                <dd className="num">{format.ra(position.ra_deg)}</dd>
+                <dt>{t('detail.aliases')}</dt>
+                <dd>{object.aliases.join(', ')}</dd>
               </div>
-              <div>
-                <dt>{t('detail.decOfDate')}</dt>
-                <dd className="num">{formatDec(position.dec_deg)}</dd>
-              </div>
-            </>
-          )
-        )}
-        <div>
-          <dt>{t('detail.flux')}</dt>
-          <dd className="num">
-            {object.flux_jy_1400 === null ? t('detail.fluxUnknown') : format.flux(object.flux_jy_1400)}
-          </dd>
+            )}
+            {catalogueCoords ? (
+              <>
+                <div>
+                  <dt>{t('detail.raJ2000')}</dt>
+                  <dd className="num">{format.ra(object.ra_deg)}</dd>
+                </div>
+                <div>
+                  <dt>{t('detail.decJ2000')}</dt>
+                  <dd className="num">{formatDec(object.dec_deg)}</dd>
+                </div>
+              </>
+            ) : (
+              position && (
+                <>
+                  <div>
+                    <dt>{t('detail.raOfDate')}</dt>
+                    <dd className="num">{format.ra(position.ra_deg)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('detail.decOfDate')}</dt>
+                    <dd className="num">{formatDec(position.dec_deg)}</dd>
+                  </div>
+                </>
+              )
+            )}
+            <div>
+              <dt>{t('detail.flux')}</dt>
+              <dd className="num">
+                {object.flux_jy_1400 === null ? t('detail.fluxUnknown') : format.flux(object.flux_jy_1400)}
+              </dd>
+            </div>
+            {position && (
+              <>
+                <div>
+                  <dt>{t('detail.now')}</dt>
+                  <dd className="num">
+                    {t(position.is_up ? 'detail.place' : 'detail.placeLow', {
+                      altitude: format.deg(position.alt_deg),
+                      azimuth: format.deg(position.az_deg),
+                      compass: format.compass(position.az_deg),
+                    })}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('detail.meridian')}</dt>
+                  <dd className="num">
+                    {format.transitPhrase(position.hour_angle_deg, timeIso, position.next_transit)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('detail.above', { limit: format.deg(minAlt, 0) })}</dt>
+                  <dd className="num">
+                    <RiseSetLine position={position} minAlt={minAlt} timeIso={timeIso} tz={tz} />
+                  </dd>
+                </div>
+              </>
+            )}
+          </dl>
         </div>
-        {position && (
-          <>
-            <div>
-              <dt>{t('detail.now')}</dt>
-              <dd className="num">
-                {t(position.is_up ? 'detail.place' : 'detail.placeLow', {
-                  altitude: format.deg(position.alt_deg),
-                  azimuth: format.deg(position.az_deg),
-                  compass: format.compass(position.az_deg),
-                })}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('detail.meridian')}</dt>
-              <dd className="num">{format.transitPhrase(position.hour_angle_deg, timeIso, position.next_transit)}</dd>
-            </div>
-            <div>
-              <dt>{t('detail.above', { limit: format.deg(minAlt, 0) })}</dt>
-              <dd className="num">
-                <RiseSetLine position={position} minAlt={minAlt} timeIso={timeIso} tz={tz} />
-              </dd>
-            </div>
-          </>
-        )}
-      </dl>
+      </Answer>
 
       {position && (
         <BeamStatus
           position={position}
-          beamAnswer={beamAnswer}
+          standing={beamStanding}
           pointing={pointing}
+          latDeg={observer.lat}
           onPointingChange={onPointingChange}
           timeIso={timeIso}
           tz={tz}
@@ -348,29 +385,42 @@ export function ObjectDetail({
       )}
 
       <section className="detail__chart" aria-label={t('detail.chartRegion', { count: TRACK_HOURS })}>
-        <h3>{t('detail.chartTitle', { window: windowLabel })}</h3>
-        <CalculationStatus
-          what="track"
-          loading={track.loading}
-          hasData={track.data !== undefined}
-          error={track.error}
-          showing={
-            track.stale && track.data
-              ? t('format.timeInZone', { time: format.clockRelative(track.data.from, timeIso, tz), zone: zoneName })
-              : undefined
+        <h3>
+          {t('detail.chartTitle', { window: windowLabel })}
+          <WorkingMark slow={trackSlow} />
+        </h3>
+        <WorkingStatus text={trackSlow ? t(trackData ? 'status.track.updating' : 'status.track.working') : null} />
+        <Answer
+          standing={trackStanding}
+          skeleton={<AltitudeChartSkeleton minAlt={minAlt} zoneName={zoneName} windowLabel={windowLabel} />}
+          failure={
+            trackError && <ErrorNotice title={t('status.track.failed')} error={trackError} onRetry={track.reload} />
           }
-          onRetry={track.reload}
-        />
-        {track.data && (
-          <AltitudeChart
-            points={track.data.points}
-            minAlt={minAlt}
-            nowMs={nowMs}
-            transit={transit}
-            tz={tz}
-            zoneName={zoneName}
-            windowLabel={windowLabel}
-            objectName={object.name}
+        >
+          {trackData && (
+            <AltitudeChart
+              points={trackData.points}
+              minAlt={minAlt}
+              nowMs={nowMs}
+              transit={transit}
+              tz={tz}
+              zoneName={zoneName}
+              windowLabel={windowLabel}
+              objectName={object.name}
+            />
+          )}
+        </Answer>
+        {trackStanding === 'current' && trackData && trackError && (
+          <ErrorNotice
+            title={t('status.track.updateFailed')}
+            error={trackError}
+            showing={t('status.track.showing', {
+              time: t('format.timeInZone', {
+                time: format.clockRelative(trackData.from, timeIso, tz),
+                zone: zoneName,
+              }),
+            })}
+            onRetry={track.reload}
           />
         )}
       </section>
@@ -378,29 +428,20 @@ export function ObjectDetail({
       {object.source === 'custom' && (
         <section className="detail__danger" aria-label={t('detail.deleteRegion')}>
           {deletion?.status === 'error' && (
-            <ErrorNotice
-              title={t('detail.deleteFailed')}
-              error={deletion.error}
-              onRetry={onDelete}
-            />
+            <ErrorNotice title={t('detail.deleteFailed')} error={deletion.error} onRetry={onDelete} />
           )}
           {confirmingDelete || deleting ? (
             <div className="detail__confirm" role="group" aria-label={t('detail.deleteConfirm', { name: object.name })}>
               <span>{t('detail.deleteQuestion', { name: object.name })}</span>
-              <button
-                type="button"
-                className="btn btn--danger"
-                disabled={deleting}
-                onClick={onDelete}
-              >
+              <button type="button" className="btn btn--danger" aria-disabled={deleting} onClick={onDelete}>
                 {t(deleting ? 'detail.deleting' : 'detail.deleteYes')}
               </button>
               <button
                 type="button"
                 className="btn"
-                disabled={deleting}
+                aria-disabled={deleting}
                 onClick={() => {
-                  setConfirmingDelete(false);
+                  if (!deleting) setConfirmingDelete(false);
                 }}
               >
                 {t('common.cancel')}

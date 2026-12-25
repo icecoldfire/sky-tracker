@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  THEME_STORAGE_KEY,
-  applyTheme,
-  loadThemeChoice,
-  parseThemeChoice,
-  saveThemeChoice,
-} from './theme';
+import { THEME_STORAGE_KEY, applyTheme, loadThemeChoice, parseThemeChoice, saveThemeChoice } from './theme';
 
 afterEach(() => {
   applyTheme('system');

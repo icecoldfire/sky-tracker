@@ -26,7 +26,10 @@ describe('phrases', () => {
 
   it('remarks on a crossing below the minimum altitude and on one the window cuts off', () => {
     const below = makeWindowCulmination({}, { below_min_alt: true });
-    expect([beamNotes(below, en), beamNotes(below, nl)]).toEqual([['below your minimum altitude'], ['onder je minimumhoogte']]);
+    expect([beamNotes(below, en), beamNotes(below, nl)]).toEqual([
+      ['below your minimum altitude'],
+      ['onder je minimumhoogte'],
+    ]);
     expect(windowNotes(below, en)).toEqual([]);
     const cut = makeWindowCulmination({}, { starts_before_window: true, ends_after_window: true });
     expect(beamNotes(cut, en)).toEqual(['began before the window', 'continues beyond the window']);

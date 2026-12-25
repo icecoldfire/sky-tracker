@@ -136,8 +136,11 @@ export function PlaybackBar({ controller, planMs, lonDeg, tz }: PlaybackBarProps
       <div className="playback__time">
         <p className="playback__readout num" data-testid="playback-readout">
           <span className="playback__when">{when}</span>
-          <span className="playback__rest">
-            {' \u00b7 '}{t('playback.lst', { time: lst })}
+          <span className="playback__lst">
+            {' \u00b7 '}
+            {t('playback.lst', { time: lst })}
+          </span>
+          <span className="playback__since">
             {' \u00b7 '}
             {sinceStart}
           </span>
@@ -182,9 +185,7 @@ export function PlaybackBar({ controller, planMs, lonDeg, tz }: PlaybackBarProps
       <p className="visually-hidden" role="status">
         {status}
       </p>
-      {playing && (
-        <p className="playback__note">{t('playback.note')}</p>
-      )}
+      <p className="playback__note">{t('playback.note')}</p>
     </div>
   );
 }

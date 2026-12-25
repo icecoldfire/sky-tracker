@@ -8,7 +8,9 @@ import { messagesOf } from './messages';
 
 const { objects } = loadCatalog();
 const idsIn = (section: string): string[] =>
-  [...messagesOf('en').keys()].filter((key) => key.startsWith(`${section}.`)).map((key) => key.slice(section.length + 1));
+  [...messagesOf('en').keys()]
+    .filter((key) => key.startsWith(`${section}.`))
+    .map((key) => key.slice(section.length + 1));
 
 function objectWithId(id: string) {
   const object = objects.find((each) => each.id === id);

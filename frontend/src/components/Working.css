@@ -1,0 +1,29 @@
+.working-mark {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: var(--sp-2);
+  vertical-align: -0.0625rem;
+  border: var(--emphasis-width) solid var(--rule);
+  border-top-color: var(--ink);
+  opacity: 0;
+  transition: opacity 0.15s linear;
+}
+
+.working-mark--on {
+  opacity: 1;
+  animation: working 0.9s linear infinite;
+}
+
+@keyframes working {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working-mark {
+    transition: none;
+    animation: none;
+  }
+}

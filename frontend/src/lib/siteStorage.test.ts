@@ -36,11 +36,14 @@ describe('siteProblems', () => {
     });
   });
 
-  it.each([SITE_ELEVATION_MIN_M - 1, SITE_ELEVATION_MAX_M + 1, Number.NaN])('refuses a height of %d m', (elevationM) => {
-    expect(siteProblems(site({ elevationM }))).toEqual({
-      elevationM: { code: 'site_elevation_range', min: -500, max: 9000 },
-    });
-  });
+  it.each([SITE_ELEVATION_MIN_M - 1, SITE_ELEVATION_MAX_M + 1, Number.NaN])(
+    'refuses a height of %d m',
+    (elevationM) => {
+      expect(siteProblems(site({ elevationM }))).toEqual({
+        elevationM: { code: 'site_elevation_range', min: -500, max: 9000 },
+      });
+    },
+  );
 });
 
 describe('parseSiteOverride', () => {

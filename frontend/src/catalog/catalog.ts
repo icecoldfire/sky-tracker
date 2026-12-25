@@ -20,15 +20,7 @@ const SEXAGESIMAL_FIELDS = 3;
 /** One sexagesimal field: unsigned decimal digits, optionally with a fraction. */
 const FIELD_PATTERN = /^\d+(\.\d+)?$/;
 
-const RAW_SOURCE_KEYS: ReadonlySet<string> = new Set([
-  'id',
-  'name',
-  'aliases',
-  'kind',
-  'ra',
-  'dec',
-  'flux_jy_1400',
-]);
+const RAW_SOURCE_KEYS: ReadonlySet<string> = new Set(['id', 'name', 'aliases', 'kind', 'ra', 'dec', 'flux_jy_1400']);
 
 /** The catalogue file is not usable. */
 export class CatalogError extends Error {

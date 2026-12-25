@@ -30,8 +30,8 @@ import type { Events, PassInterval, Transit } from './events';
 import { roundHalfAwayFromZero, totalCompare } from './numeric';
 import { BEAM_WIDTH_RANGE, beamOffset, ELEVATION_RANGE, sideFromAzimuth } from './pointing';
 import type { Pointing } from './pointing';
-import { bodyTarget, createSampler, fixedJ2000, sampleTarget } from './target';
-import type { Observer, Sample, Target } from './target';
+import { bodyTarget, createSampler, fixedJ2000, rememberingSampler, sampleTarget } from './target';
+import type { Observer, Sample, SampleAt, Target } from './target';
 import {
   HOURS_PER_DAY,
   MINUTES_PER_DAY,
@@ -46,8 +46,8 @@ import {
 // ---------------------------------------------------------------------------------------------
 
 /** The values of a query that carry a name of their own in the messages. */
-export type AstroNumberField = 'lat' | 'lon' | 'min_alt' | 'hours' | 'elevation' | 'beam_width';
-export type AstroTimeField = 'time' | 'from';
+type AstroNumberField = 'lat' | 'lon' | 'min_alt' | 'hours' | 'elevation' | 'beam_width';
+type AstroTimeField = 'time' | 'from';
 
 /**
  * Why a value of a query is not valid, for callers that word the fault themselves (in another
@@ -90,7 +90,7 @@ export class AstroInternalError extends Error {
 // ---------------------------------------------------------------------------------------------
 
 /** Where the observer is. */
-export interface SiteQuery {
+interface SiteQuery {
   /** Latitude in degrees, positive north, −90..90. */
   readonly lat: number;
   /** Longitude in degrees, positive east, −180..180. */
@@ -259,7 +259,10 @@ function targetOf(object: SkyObject, jd: number): Target {
   if (object.source === 'solar_system') {
     const body = bodyOf(object.id);
     if (body === undefined) {
-      throw new AstroInputError(`'${object.id}' is not a known solar-system body`, { code: 'unknown_body', id: object.id });
+      throw new AstroInputError(`'${object.id}' is not a known solar-system body`, {
+        code: 'unknown_body',
+        id: object.id,
+      });
     }
     return bodyTarget(body);
   }
@@ -358,7 +361,10 @@ function beamCulminationOf(
   pointing: Pointing,
   minAltDeg: number,
 ): BeamCulminationResult {
-  const { distanceDeg, direction } = beamOffset({ altDeg: transit.altDeg, side: sideFromAzimuth(transit.azDeg) }, pointing);
+  const { distanceDeg, direction } = beamOffset(
+    { altDeg: transit.altDeg, side: sideFromAzimuth(transit.azDeg) },
+    pointing,
+  );
   return {
     culmination,
     transit: transitOf(transit),
@@ -406,6 +412,15 @@ export function compareCodePoints(a: string, b: string): number {
  */
 const TRACK_END_SLACK_DAYS = 1e-3 / SECONDS_PER_DAY;
 
+/**
+ * The sampler that all searches of one query for a target share. The search for the beam goes over
+ * the instants of the one for the passes or the events again, so with a pointing they are remembered.
+ */
+function querySampler(target: Target, observer: Observer, pointing: Pointing | null): SampleAt {
+  const sample = createSampler(target, observer);
+  return pointing === null ? sample : rememberingSampler(sample);
+}
+
 /** How a target relates to the beam at `jd`. */
 function positionBeamOf(
   target: Target,
@@ -413,12 +428,16 @@ function positionBeamOf(
   pointing: Pointing,
   minAltDeg: number,
   jd: number,
+  sample: SampleAt,
 ): PositionBeam {
-  const { nextTransit, culmination } = beamAround(beamTrack(target, observer, pointing), jd);
+  const { nextTransit, culmination } = beamAround(beamTrack(target, observer, pointing, sample), jd);
   return { next_transit: crossingOf(nextTransit), culmination: beamCulminationOf(culmination, pointing, minAltDeg) };
 }
 
-/** The culminations of an object that matter for the beam during `[from, to]`, with their instants (JD). */
+/**
+ * The culminations of an object that matter for the beam during `[from, to]`, with their instants
+ * (JD). `reachesMinAlt` says whether the object has a pass in that window.
+ */
 function windowCulminationsOf(
   object: SkyObject,
   target: Target,
@@ -427,8 +446,10 @@ function windowCulminationsOf(
   minAltDeg: number,
   from: number,
   to: number,
+  sample: SampleAt,
+  reachesMinAlt: boolean,
 ): { readonly jd: number; readonly culmination: WindowCulmination }[] {
-  return beamCulminations(beamTrack(target, observer, pointing), minAltDeg, from, to).map((entry) => {
+  return beamCulminations(beamTrack(target, observer, pointing, sample), minAltDeg, from, to).map((entry) => {
     const { transit, crossing } = entry;
     return {
       jd: transit.jd,
@@ -437,6 +458,7 @@ function windowCulminationsOf(
         ...beamCulminationOf(entry, pointing, minAltDeg),
         starts_before_window: crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.entry < from),
         ends_after_window: crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.exit > to),
+        reaches_min_alt: reachesMinAlt,
       },
     };
   });
@@ -456,10 +478,11 @@ export function computeSky(objects: readonly SkyObject[], query: SkyQuery): SkyR
 
   const rows = objects.map((object) => {
     const target = targetOf(object, jd);
-    const sample = sampleTarget(target, jd, observer);
-    const next = events(target, observer, minAlt, jd);
-    const beam = pointing && positionBeamOf(target, observer, pointing, minAlt, jd);
-    return { altDeg: sample.altDeg, position: positionOf(object, sample, next, beam, minAlt) };
+    const now = sampleTarget(target, jd, observer);
+    const sample = querySampler(target, observer, pointing);
+    const next = events(target, observer, minAlt, jd, sample);
+    const beam = pointing && positionBeamOf(target, observer, pointing, minAlt, jd, sample);
+    return { altDeg: now.altDeg, position: positionOf(object, now, next, beam, minAlt) };
   });
   // `Array.prototype.sort` is stable: objects at the same altitude keep their order.
   rows.sort((a, b) => totalCompare(b.altDeg, a.altDeg));
@@ -488,18 +511,21 @@ export function computePasses(objects: readonly SkyObject[], query: PassesQuery)
   const from = wholeSecondJd('from', query.from);
   const to = from + windowDays(query.hours);
 
-  const targets = objects.map((object) => ({ object, target: targetOf(object, from) }));
-  const rows = targets.flatMap(({ object, target }) =>
-    passes(target, observer, minAlt, from, to).map((pass) => ({ start: pass.start, pass: passOf(object, pass) })),
-  );
+  const found = objects.map((object) => {
+    const target = targetOf(object, from);
+    const sample = querySampler(target, observer, pointing);
+    const intervals = passes(target, observer, minAlt, from, to, sample);
+    return {
+      rows: intervals.map((pass) => ({ start: pass.start, pass: passOf(object, pass) })),
+      culminations:
+        pointing === null
+          ? []
+          : windowCulminationsOf(object, target, observer, pointing, minAlt, from, to, sample, intervals.length > 0),
+    };
+  });
+  const rows = found.flatMap((of) => of.rows);
   rows.sort((a, b) => totalCompare(a.start, b.start) || compareCodePoints(a.pass.object.name, b.pass.object.name));
-
-  const culminations =
-    pointing === null
-      ? []
-      : targets.flatMap(({ object, target }) =>
-          windowCulminationsOf(object, target, observer, pointing, minAlt, from, to),
-        );
+  const culminations = found.flatMap((of) => of.culminations);
   culminations.sort(
     (a, b) => totalCompare(a.jd, b.jd) || compareCodePoints(a.culmination.object.name, b.culmination.object.name),
   );

@@ -1,8 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { controlGroup, jobParams, objectsTable, renderApp } from './test/appHarness';
+import { controlGroup, jobParams, objectsTable, renderApp, WHOLE_PAGE_TIMEOUT_MS } from './test/appHarness';
 import { TEST_NOW_ISO } from './test/fixtures';
 import type { ManualFrames } from './test/frames';
+
+vi.setConfig({ testTimeout: WHOLE_PAGE_TIMEOUT_MS });
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -70,7 +72,10 @@ describe('App: time animation', () => {
     expect(bar.getByRole('status').textContent).toBe('Paused');
     expect(frames.waiting()).toBe(0);
     await screen.findByText('Thu 24 Dec 2026 21:00 CET');
-    expect(jobParams(jobs(), 'sky').map((params) => params.time)).toEqual(['2026-12-24T18:00:00Z', '2026-12-24T20:00:00Z']);
+    expect(jobParams(jobs(), 'sky').map((params) => params.time)).toEqual([
+      '2026-12-24T18:00:00Z',
+      '2026-12-24T20:00:00Z',
+    ]);
     // The window itself has not moved.
     expect(jobParams(jobs(), 'passes')).toHaveLength(1);
     expect(readout()).toContain('+2h 00m');
@@ -129,7 +134,10 @@ describe('App: time animation', () => {
     const { jobs } = await renderApp();
     for (const hours of [1, 2, 3, 4]) seek(hours * MS_PER_HOUR);
     await screen.findByText('Thu 24 Dec 2026 23:00 CET');
-    expect(jobParams(jobs(), 'sky').map((params) => params.time)).toEqual(['2026-12-24T18:00:00Z', '2026-12-24T22:00:00Z']);
+    expect(jobParams(jobs(), 'sky').map((params) => params.time)).toEqual([
+      '2026-12-24T18:00:00Z',
+      '2026-12-24T22:00:00Z',
+    ]);
     // The headline list counts from the animated time as well.
     const firstHeadline = within(screen.getByRole('region', { name: /^Next transits · / })).getAllByRole('listitem')[0];
     expect(firstHeadline?.textContent).toMatch(/· in \d+m|· in \dh \d\dm/);
@@ -154,7 +162,10 @@ describe('App: time animation', () => {
   });
 
   it('goes back to the start when the site changes', async () => {
-    localStorage.setItem('sky-tracker.site.v1', JSON.stringify({ name: 'Back garden', lat: 50.85, lon: 4.35, elevationM: 60 }));
+    localStorage.setItem(
+      'sky-tracker.site.v1',
+      JSON.stringify({ name: 'Back garden', lat: 50.85, lon: 4.35, elevationM: 60 }),
+    );
     const { user } = await renderApp();
     seek(3 * MS_PER_HOUR);
     expect(readout()).toContain('+3h 00m');

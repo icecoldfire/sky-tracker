@@ -43,7 +43,17 @@ describe('parseSexagesimalTriple', () => {
   });
 
   it('rejects anything that is not three in-range numeric fields', () => {
-    for (const text of ['12 30', '12 60 00', '12 30 60', '12 30 00 1', 'a b c', '', '12 -30 00', '1e1 30 00', '--1 0 0']) {
+    for (const text of [
+      '12 30',
+      '12 60 00',
+      '12 30 60',
+      '12 30 00 1',
+      'a b c',
+      '',
+      '12 -30 00',
+      '1e1 30 00',
+      '--1 0 0',
+    ]) {
       expect(parseSexagesimalTriple(text), text).toBeNull();
     }
   });
@@ -139,9 +149,15 @@ describe('buildCatalog', () => {
 
   it('refuses a file of the wrong shape, naming the field', () => {
     expect(catalogErrorOf('not a list')).toBe('invalid catalogue: catalog should be an array, got "not a list".');
-    expect(catalogErrorOf([rawSource({ kind: 'comet' })])).toMatch(/^invalid catalogue: catalog\[0\]\.kind should be one of/);
-    expect(catalogErrorOf([rawSource({ flux_jy_1400: '5' })])).toMatch(/catalog\[0\]\.flux_jy_1400 should be a finite number/);
-    expect(catalogErrorOf([rawSource({ note: 'x' })])).toBe('invalid catalogue: catalog[0].note should be absent, got "x".');
+    expect(catalogErrorOf([rawSource({ kind: 'comet' })])).toMatch(
+      /^invalid catalogue: catalog\[0\]\.kind should be one of/,
+    );
+    expect(catalogErrorOf([rawSource({ flux_jy_1400: '5' })])).toMatch(
+      /catalog\[0\]\.flux_jy_1400 should be a finite number/,
+    );
+    expect(catalogErrorOf([rawSource({ note: 'x' })])).toBe(
+      'invalid catalogue: catalog[0].note should be absent, got "x".',
+    );
     expect(catalogErrorOf([rawSource({ name: null })])).toMatch(/catalog\[0\]\.name should be a string/);
   });
 });

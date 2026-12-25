@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { beamAround, beamCulminations, beamTrack, scannedTrack } from './beamCrossings';
+import {
+  beamAround,
+  beamCulminations,
+  beamTrack,
+  isOutOfReach,
+  MAX_DECLINATION_SHIFT_DEG,
+  scannedTrack,
+  searchCrossing,
+} from './beamCrossings';
 import type { BeamCrossing, BeamTrack } from './beamCrossings';
+import { BODIES } from './body';
 import { horizontal, meanOfDate } from './coords';
 import { events, NoCulminationFoundError } from './events';
-import { sideFromAzimuth } from './pointing';
+import { pairwise } from './numeric';
+import { pointedDeclination, sideFromAzimuth } from './pointing';
 import type { MeridianSide, Pointing } from './pointing';
-import { bodyTarget, fixedTarget, sampleTarget } from './target';
+import { bodyTarget, createSampler, fixedTarget, rememberingSampler, sampleTarget } from './target';
 import type { Observer, SampleAt, Target } from './target';
-import { julianDay } from './testUtil';
-import { SIDEREAL_DAY_DAYS, SIDEREAL_DEG_PER_DAY, SIDEREAL_DEG_PER_HOUR } from './time';
+import { julianDay, SIDEREAL_DEG_PER_HOUR } from './testUtil';
+import { SIDEREAL_DAY_DAYS, SIDEREAL_DEG_PER_DAY } from './time';
 
 const SITE: Observer = { latDeg: 51.190437, lonDeg: 4.581456, elevationM: 9 };
 const SOUTHERN: Observer = { latDeg: -40, lonDeg: 148.3, elevationM: 0 };
@@ -195,11 +205,13 @@ describe('the crossing of a moving body', () => {
   });
 
   /** The sky position of something at a given declination that turns `rate` times as fast as the stars. */
-  const turning = (decDeg: number, rate: number, observer: Observer): SampleAt => (jd) => {
-    const turned = ((jd - START) * SIDEREAL_DEG_PER_DAY * rate + 200) % 360;
-    const hourAngleDeg = turned > 180 ? turned - 360 : turned;
-    return { raDeg: 0, decDeg, hourAngleDeg, ...horizontal(hourAngleDeg, decDeg, observer.latDeg) };
-  };
+  const turning =
+    (decDeg: number, rate: number, observer: Observer): SampleAt =>
+    (jd) => {
+      const turned = ((jd - START) * SIDEREAL_DEG_PER_DAY * rate + 200) % 360;
+      const hourAngleDeg = turned > 180 ? turned - 360 : turned;
+      return { raDeg: 0, decDeg, hourAngleDeg, ...horizontal(hourAngleDeg, decDeg, observer.latDeg) };
+    };
 
   it('never ends for one that circles the pole inside the beam', () => {
     const track = scannedTrack(turning(89, 0.97, SITE), SITE, pointing(SITE.latDeg, 'north'));
@@ -229,10 +241,73 @@ describe('the crossing of a moving body', () => {
       const edges = (list: typeof closed): number[] =>
         list.flatMap(({ crossing }) => (crossing.kind === 'crossing' ? [crossing.entry, crossing.exit] : []));
       expect(edges(closed).length).toBeGreaterThan(0);
+      expect(edges(searched)).toHaveLength(edges(closed).length);
       edges(searched).forEach((jd, index) => {
         expect(Math.abs(jd - (edges(closed)[index] ?? Number.NaN))).toBeLessThan(2 * SEARCHED_WITHIN);
       });
     }
+  });
+
+  describe('of a body out of reach of the beam', () => {
+    /** The perigee of 4 January 1912, where the Moon moves fastest, and other times. */
+    const EPOCHS = [julianDay(1912, 1, 4), julianDay(1850, 7, 1), START, julianDay(2049, 12, 1)];
+    const OBSERVERS = [SITE, SOUTHERN, ARCTIC, { latDeg: 0, lonDeg: -78, elevationM: 2800 }];
+
+    it('cannot come about: no declination changes by more than the reach in an hour', () => {
+      let largest = 0;
+      for (const epoch of EPOCHS) {
+        for (const observer of OBSERVERS) {
+          for (const body of BODIES) {
+            const sample = createSampler(bodyTarget(body), observer);
+            for (let jd = epoch; jd < epoch + 28; jd += 5 * HOUR) {
+              largest = Math.max(largest, Math.abs(sample(jd + HOUR).decDeg - sample(jd).decDeg));
+            }
+          }
+        }
+      }
+      expect(largest).toBeGreaterThan(0.25);
+      expect(largest).toBeLessThan(MAX_DECLINATION_SHIFT_DEG);
+    });
+
+    it('is not found by the full search either', () => {
+      const outcomes = { outOfReach: 0, missed: 0, found: 0 };
+      for (const epoch of EPOCHS) {
+        for (const observer of OBSERVERS) {
+          for (const body of BODIES) {
+            const target = bodyTarget(body);
+            const sample = rememberingSampler(createSampler(target, observer));
+            const { nextTransit, nextLowerTransit } = events(target, observer, 0, epoch, sample);
+            for (const transit of [nextTransit, nextLowerTransit]) {
+              const side = sideFromAzimuth(transit.azDeg);
+              // From well inside a beam to well outside it, closest together where the bound lies.
+              for (const offset of [-12, -4, -3.45, -3.4, -3, -2.6, -2, 0, 2, 2.6, 3, 3.4, 3.45, 4, 12]) {
+                const elevation = transit.altDeg + offset;
+                if (elevation < 0 || elevation > 90) continue;
+                const dishes = pointing(elevation, side);
+                const crossing = searchCrossing(sample, dishes, transit);
+                if (isOutOfReach(sample(transit.jd).decDeg, observer, dishes)) {
+                  expect(crossing, `${body} at ${transit.jd}, ${offset}° off`).toEqual({ kind: 'miss' });
+                  outcomes.outOfReach += 1;
+                } else {
+                  outcomes[crossing.kind === 'miss' ? 'missed' : 'found'] += 1;
+                }
+              }
+            }
+          }
+        }
+      }
+      // All three happen, so the comparison covers both sides of the bound.
+      expect(outcomes.outOfReach).toBeGreaterThan(500);
+      expect(outcomes.missed).toBeGreaterThan(200);
+      expect(outcomes.found).toBeGreaterThan(200);
+    });
+
+    it('is ruled out from the edge of the reach on', () => {
+      const dishes = pointing(60);
+      const edge = pointedDeclination(dishes, SITE.latDeg) + dishes.beamWidthDeg / 2 + MAX_DECLINATION_SHIFT_DEG;
+      expect(isOutOfReach(edge - 1e-9, SITE, dishes)).toBe(false);
+      expect(isOutOfReach(edge + 1e-9, SITE, dishes)).toBe(true);
+    });
   });
 
   it('reports a body without culminations as a defect', () => {
@@ -270,6 +345,68 @@ describe('beamCulminations', () => {
     }
   });
 
+  describe('with an end of the window exactly on a culmination', () => {
+    const targets = [
+      // Many right ascensions, since the rounding of the instants differs from one to the next.
+      ...Array.from({ length: 60 }, (_, index) => ({ target: fixed(75, 1 + index * 1.5), observer: SITE })),
+      { target: bodyTarget('moon'), observer: { latDeg: 78, lonDeg: 15, elevationM: 0 } },
+      { target: bodyTarget('jupiter'), observer: { latDeg: 78, lonDeg: 15, elevationM: 0 } },
+    ];
+    const cases = (['upper', 'lower'] as const).flatMap((which) =>
+      targets.map(({ target, observer }) => {
+        const { nextTransit, nextLowerTransit } = events(target, observer, 0, START);
+        const { jd, altDeg, azDeg } = which === 'upper' ? nextTransit : nextLowerTransit;
+        const at = (offset: number): BeamTrack =>
+          beamTrack(target, observer, pointing(altDeg + offset, sideFromAzimuth(azDeg), 4));
+        return { which, jd, hit: at(-1), miss: at(-9) };
+      }),
+    );
+    const windows = (jd: number): (readonly [number, number])[] => [
+      [jd, jd + 0.8],
+      [jd, jd + 2],
+      [jd - 0.8, jd],
+      [jd - 2, jd],
+    ];
+    const near = (list: ReturnType<typeof beamCulminations>, jd: number): number =>
+      list.filter(({ transit }) => Math.abs(transit.jd - jd) < SECOND).length;
+
+    it('lists its crossing once', () => {
+      for (const { which, jd, hit } of cases) {
+        for (const [from, to] of windows(jd)) {
+          const list = beamCulminations(hit, 0, from, to);
+          expect(near(list, jd)).toBe(1);
+          expect(list.find((entry) => Math.abs(entry.transit.jd - jd) < SECOND)).toMatchObject({
+            culmination: which,
+            crossing: { kind: 'crossing' },
+          });
+          for (const [earlier, later] of pairwise(list)) {
+            expect(later.transit.jd - earlier.transit.jd).toBeGreaterThan(HOUR);
+          }
+        }
+      }
+    });
+
+    it('does not list its miss twice', () => {
+      let listed = 0;
+      for (const { jd, miss } of cases) {
+        for (const [from, to] of windows(jd)) {
+          const count = near(beamCulminations(miss, 0, from, to), jd);
+          expect(count).toBeLessThanOrEqual(1);
+          listed += count;
+        }
+      }
+      expect(listed).toBeGreaterThan(0);
+    });
+
+    it('is the culmination it is in the beam from at that instant', () => {
+      for (const { which, jd, hit } of cases) {
+        const { culmination } = beamAround(hit, jd);
+        expect(culmination).toMatchObject({ culmination: which, crossing: { kind: 'crossing' } });
+        expect(Math.abs(culmination.transit.jd - jd)).toBeLessThan(SECOND);
+      }
+    });
+  });
+
   it('keeps crossings below the minimum altitude and drops misses below it', () => {
     expect(summary(beamCulminations(track(21.19, dishes), 70, START, START + 1))).toEqual(['upper:crossing']);
     expect(summary(beamCulminations(track(0, dishes), 20, START, START + 1))).toEqual(['upper:miss']);
@@ -277,7 +414,9 @@ describe('beamCulminations', () => {
   });
 
   it('has the lower culminations only when the dishes point below the pole', () => {
-    expect(summary(beamCulminations(track(75, pointing(66, 'north')), 5, START, START + 1))).toEqual(['upper:crossing']);
+    expect(summary(beamCulminations(track(75, pointing(66, 'north')), 5, START, START + 1))).toEqual([
+      'upper:crossing',
+    ]);
     const below = beamCulminations(track(75, pointing(36, 'north')), 5, START, START + 1);
     expect(summary(below).sort()).toEqual(['lower:crossing', 'upper:miss']);
   });

@@ -41,7 +41,11 @@ function open() {
 
 const TASK: EngineTask = {
   id: 4,
-  job: { kind: 'sky', objects: [], params: { lat: 51, lon: 4, elevation_m: 9, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' } },
+  job: {
+    kind: 'sky',
+    objects: [],
+    params: { lat: 51, lon: 4, elevation_m: 9, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' },
+  },
 };
 
 describe('openEngineWorker', () => {
@@ -72,10 +76,7 @@ describe('openEngineWorker', () => {
     const { worker, onFailure } = open();
     worker.onerror?.(new Event('error'));
     worker.onerror?.(new ErrorEvent('error', { message: '' }));
-    expect(onFailure.mock.calls).toEqual([
-      [null],
-      [null],
-    ]);
+    expect(onFailure.mock.calls).toEqual([[null], [null]]);
   });
 
   it('reports an answer that could not be read', () => {

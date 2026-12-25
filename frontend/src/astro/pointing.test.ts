@@ -91,6 +91,25 @@ describe('beamOffset', () => {
     expect(beamOffset(south(88), pointing(87, 'north'))).toEqual({ distanceDeg: 5, direction: 'across_zenith' });
   });
 
+  it('is the angle on the sky also for a culmination deep below the opposite horizon', () => {
+    // Pictor A seen from 78° north, 34° under the southern horizon, with the dishes low in the north:
+    // 203.3° over the zenith, 156.7° the other way.
+    const { distanceDeg, direction } = beamOffset(south(-34.0849), pointing(10.8, 'north'));
+    expect(distanceDeg).toBeCloseTo(156.7151, 9);
+    expect(direction).toBe('across_zenith');
+    for (const elevation of [0, 10.8, 45, 90]) {
+      for (const side of ['south', 'north'] as const) {
+        const dishes = pointing(elevation, side);
+        for (let altDeg = -90; altDeg <= 90; altDeg += 5) {
+          for (const point of [south(altDeg), north(altDeg)]) {
+            const separation = separationFromBeam(altDeg, point.side === 'south' ? 180 : 0, dishes);
+            expect(beamOffset(point, dishes).distanceDeg).toBeCloseTo(separation, 5);
+          }
+        }
+      }
+    }
+  });
+
   it('has everything lower than dishes that point straight up, and the zenith higher than any others', () => {
     for (const direction of ['south', 'north'] as const) {
       expect(beamOffset(north(88.5), pointing(90, direction))).toEqual({ distanceDeg: 1.5, direction: 'lower' });

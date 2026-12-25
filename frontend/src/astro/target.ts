@@ -63,8 +63,7 @@ export type SampleAt = (jdUt: number) => Sample;
  * equatorial coordinates of date, or a solar-system body.
  */
 export type Target =
-  | { readonly kind: 'fixed'; readonly ofDate: OfDate }
-  | { readonly kind: 'body'; readonly body: Body };
+  { readonly kind: 'fixed'; readonly ofDate: OfDate } | { readonly kind: 'body'; readonly body: Body };
 
 /**
  * The place of a body as seen from an observer rather than from the centre of the Earth
@@ -149,4 +148,19 @@ export function createSampler(target: Target, observer: Observer): SampleAt {
     return (jdUt) => sampleOfDate(observer, topocentricOfDate(observer, table.place(jdUt), jdUt), jdUt);
   }
   return (jdUt) => sampleTarget(target, jdUt, observer);
+}
+
+/**
+ * A sampler that keeps every sample it has given, so that several searches over the same span, which
+ * ask for the same instants, compute each position once. For the length of one calculation.
+ */
+export function rememberingSampler(sample: SampleAt): SampleAt {
+  const known = new Map<number, Sample>();
+  return (jdUt) => {
+    const before = known.get(jdUt);
+    if (before !== undefined) return before;
+    const computed = sample(jdUt);
+    known.set(jdUt, computed);
+    return computed;
+  };
 }

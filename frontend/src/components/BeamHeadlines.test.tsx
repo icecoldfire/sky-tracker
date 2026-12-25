@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { Standing } from '../lib/answer';
 import type { WindowBeam } from '../lib/beamSchedule';
 import type { Pass, WindowCulmination } from '../model/types';
 import { expectNoAxeViolations, renderUi, setupUser } from '../test/appHarness';
@@ -20,13 +21,15 @@ import { BeamHeadlines } from './BeamHeadlines';
 const beamWith = (...culminations: WindowCulmination[]): WindowBeam => ({
   pointing: { elevationDeg: 60, direction: 'south', beamWidthDeg: 5 },
   latDeg: 51.190437,
-  answer: 'current',
   culminations,
 });
 
 /** One pass with one transit; `altDeg` on the southern meridian. */
 const pass = (id: string, name: string, time: string, altDeg: number) =>
-  makePass({ id, name, aliases: [], kind: 'quasar' }, { transits: [makeTransit(time, { alt_deg: altDeg, az_deg: 180 })] });
+  makePass(
+    { id, name, aliases: [], kind: 'quasar' },
+    { transits: [makeTransit(time, { alt_deg: altDeg, az_deg: 180 })] },
+  );
 
 const PASSES = [
   pass('past', 'Already Over', '2026-12-24T17:00:00Z', 61),
@@ -56,10 +59,25 @@ const BEAM = beamWith(
   culmination('late', 'Late In Beam', '2026-12-25T03:00:00Z', 59),
 );
 
-function renderHeadlines(passes: readonly Pass[], beam: WindowBeam | null, timeIso = TEST_NOW_ISO) {
+function renderHeadlines(
+  passes: readonly Pass[] | undefined,
+  beam: WindowBeam | null,
+  timeIso = TEST_NOW_ISO,
+  { standing = 'current', beamFailed = false }: { standing?: Standing; beamFailed?: boolean } = {},
+) {
   const onSelect = vi.fn();
   const view = renderUi(
-    <BeamHeadlines passes={passes} beam={beam} timeIso={timeIso} windowLabel="24 h" tz="utc" zoneName="UTC" onSelect={onSelect} />,
+    <BeamHeadlines
+      state={{ standing, slow: false }}
+      beamFailed={beamFailed}
+      passes={passes}
+      beam={beam}
+      timeIso={timeIso}
+      windowLabel="24 h"
+      tz="utc"
+      zoneName="UTC"
+      onSelect={onSelect}
+    />,
   );
   return { onSelect, user: setupUser(), ...view };
 }
@@ -98,9 +116,7 @@ describe('BeamHeadlines', () => {
     );
     renderHeadlines(
       many,
-      beamWith(
-        ...many.map(({ object: { id, name }, transits }) => culmination(id, name, transits[0]?.time ?? '', 61)),
-      ),
+      beamWith(...many.map(({ object: { id, name }, transits }) => culmination(id, name, transits[0]?.time ?? '', 61))),
     );
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
     expect(screen.getByText(/^and 3 more in the/)).toBeTruthy();
@@ -123,7 +139,10 @@ describe('BeamHeadlines', () => {
   });
 
   it('lists a crossing below the minimum altitude, without a pass, and says that it is', () => {
-    renderHeadlines([], beamWith(culmination('low', 'Low Source', '2026-12-24T21:00:00Z', 61, { below_min_alt: true })));
+    renderHeadlines(
+      [],
+      beamWith(culmination('low', 'Low Source', '2026-12-24T21:00:00Z', 61, { below_min_alt: true })),
+    );
     expect(names()).toEqual(['Low Source']);
     expect(items()[0]).toMatch(/below your minimum altitude$/);
   });
@@ -140,15 +159,24 @@ describe('BeamHeadlines', () => {
     expect(items()[0]).toContain('stays in the beam');
   });
 
-  it.each([
-    ['working', 'Working out what is in the beam…'],
-    ['failed', 'Could not work out what is in the beam'],
-  ] as const)('has its heading but no list as long as the answer is %s', (answer, text) => {
-    renderHeadlines(PASSES, { ...beamWith(), answer });
+  it('keeps the list it has, marked as busy, while another one is worked out', () => {
+    renderHeadlines(PASSES, BEAM, TEST_NOW_ISO, { standing: 'updating' });
+    expect(names()).toEqual(['In Beam', 'Late In Beam']);
+    expect(screen.getByRole('list').closest('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('says so, instead of listing anything, when what crosses the beam could not be worked out', () => {
+    renderHeadlines(PASSES, null, TEST_NOW_ISO, { standing: 'failed', beamFailed: true });
     expect(screen.getByRole('heading', { name: 'Through the beam · next 24 h' })).toBeTruthy();
-    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByText('Could not work out what is in the beam')).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByText(/^Nothing crosses the beam/)).toBeNull();
+  });
+
+  it('has its heading, and claims nothing, before there are any passes', () => {
+    renderHeadlines(undefined, null, TEST_NOW_ISO, { standing: 'first' });
+    expect(screen.getByRole('heading', { name: 'Next transits · next 24 h' })).toBeTruthy();
+    expect(screen.queryByText(/^No transit/)).toBeNull();
   });
 
   it('says what to try when nothing crosses the beam, and when nothing transits at all', () => {

@@ -48,8 +48,18 @@ function starPoints(r: number): string {
 function plusPoints(r: number): string {
   const a = r * PLUS_ARM_HALF;
   return polygon([
-    [-a, -r], [a, -r], [a, -a], [r, -a], [r, a], [a, a],
-    [a, r], [-a, r], [-a, a], [-r, a], [-r, -a], [-a, -a],
+    [-a, -r],
+    [a, -r],
+    [a, -a],
+    [r, -a],
+    [r, a],
+    [a, a],
+    [a, r],
+    [-a, r],
+    [-a, a],
+    [-r, a],
+    [-r, -a],
+    [-a, -a],
   ]);
 }
 
@@ -60,7 +70,13 @@ function sunRays(r: number): ReactNode[] {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     rays.push(
-      <line key={i} x1={cos * r * SUN.rayInner} y1={sin * r * SUN.rayInner} x2={cos * r * SUN.rayOuter} y2={sin * r * SUN.rayOuter} />,
+      <line
+        key={i}
+        x1={cos * r * SUN.rayInner}
+        y1={sin * r * SUN.rayInner}
+        x2={cos * r * SUN.rayOuter}
+        y2={sin * r * SUN.rayOuter}
+      />,
     );
   }
   return rays;
@@ -99,14 +115,28 @@ function shapeElements(shape: GlyphShape, r: number, fill: string, stroke: strin
     }
     case 'diamond': {
       const half = r * DIAMOND_HALF;
-      return <polygon points={polygon([[0, -half], [half, 0], [0, half], [-half, 0]])} fill={fill} />;
+      return (
+        <polygon
+          points={polygon([
+            [0, -half],
+            [half, 0],
+            [0, half],
+            [-half, 0],
+          ])}
+          fill={fill}
+        />
+      );
     }
     case 'cross':
       return <polygon points={plusPoints(r)} fill={fill} />;
     case 'triangle':
       return (
         <polygon
-          points={polygon([[0, -r * TRIANGLE.top], [r, r * TRIANGLE.base], [-r, r * TRIANGLE.base]])}
+          points={polygon([
+            [0, -r * TRIANGLE.top],
+            [r, r * TRIANGLE.base],
+            [-r, r * TRIANGLE.base],
+          ])}
           fill={fill}
         />
       );

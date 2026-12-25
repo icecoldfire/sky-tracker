@@ -4,14 +4,14 @@ import { useI18n } from '../i18n/context';
 import type { Formatter } from '../i18n/formatter';
 import type { I18n } from '../i18n/i18n';
 import { beamOffsetText, beamSummary, passSpanText, windowNotes } from '../i18n/phrases';
-import { sideFromAzimuth } from '../lib/beam';
-import { buildBeamSchedule, crossesBeam } from '../lib/beamSchedule';
+import { sideFromAzimuth } from '../astro/pointing';
+import { buildBeamSchedule, crossesBeam, isOver } from '../lib/beamSchedule';
 import type { BeamScheduleEntry, WindowBeam } from '../lib/beamSchedule';
 import { dayKey, formatClock } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
 import { buildTransitSchedule } from '../lib/timeline';
 import type { ScheduleEntry } from '../lib/timeline';
-import { BeamInterval, BeamNotes, BeamPending } from './BeamCells';
+import { BeamInterval, BeamNotes } from './BeamCells';
 import './TransitSchedule.css';
 
 const BASE_COLUMNS = 5;
@@ -45,6 +45,15 @@ function groupByDay(rows: readonly Row[], tz: TimeZoneMode, format: Formatter): 
 function aboveLimitText({ entry, inBeam }: Row, tz: TimeZoneMode, i18n: I18n): string {
   if (entry.pass !== null) return passSpanText(entry.pass, (iso) => formatClock(iso, tz), i18n);
   return i18n.t(inBeam?.below_min_alt === true ? 'beam.belowLimit' : 'schedule.outsideWindow');
+}
+
+/**
+ * Whether a row has nothing to come any more: an object is recorded as long as it is in the beam, so
+ * with a crossing that is when it has left, and else when it has culminated.
+ */
+function isPast({ entry, inBeam }: Row, nowMs: number): boolean {
+  if (inBeam !== null && crossesBeam(inBeam.crossing)) return isOver(inBeam.crossing, nowMs);
+  return Date.parse(entry.transit.time) < nowMs;
 }
 
 interface TransitScheduleProps {
@@ -102,7 +111,6 @@ export function TransitSchedule({
     };
   }, [passes, tz, beam, showAll, format]);
 
-  if (beam !== null && beam.answer !== 'current') return <BeamPending answer={beam.answer} />;
   if (total === 0) {
     return <p className="empty">{t('schedule.empty')}</p>;
   }
@@ -187,7 +195,7 @@ export function TransitSchedule({
                 {group.rows.map((row) => {
                   const { entry, inBeam: beamEntry } = row;
                   const { object, transit } = entry;
-                  const past = Date.parse(transit.time) < nowMs;
+                  const past = isPast(row, nowMs);
                   const selected = object.id === selectedId;
                   const classes = [
                     past ? 'schedule__row--past' : '',

@@ -23,7 +23,11 @@ describe('validateDescription', () => {
   it('allows up to 500 characters', () => {
     expect(validateDescription('')).toBeNull();
     expect(validateDescription('d'.repeat(DESCRIPTION_MAX_CHARS))).toBeNull();
-    expect(validateDescription('d'.repeat(DESCRIPTION_MAX_CHARS + 1))).toEqual({ code: 'description_too_long', max: 500, count: 501 });
+    expect(validateDescription('d'.repeat(DESCRIPTION_MAX_CHARS + 1))).toEqual({
+      code: 'description_too_long',
+      max: 500,
+      count: 501,
+    });
   });
 });
 

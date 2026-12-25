@@ -95,7 +95,8 @@ describe('PlanControls', () => {
   it('says which one is meant of a local time that comes twice, and how to reach the other', async () => {
     // 02:30 on the night of 25 October 2026 is 00:30 UTC in summer time and again 01:30 UTC after it.
     const first = new Date('2026-10-25T00:30:00Z');
-    const note = 'The clock shows this time twice that night, because summer time ends. This is the first; to plan for the second, show times in UTC.';
+    const note =
+      'The clock shows this time twice that night, because summer time ends. This is the first; to plan for the second, show times in UTC.';
     const { container, unmount } = renderPlan('fixed', 'local', first);
     const field = screen.getByLabelText('Date and time (CET)');
     expect(field).toHaveProperty('value', '2026-10-25T02:30');
@@ -103,7 +104,10 @@ describe('PlanControls', () => {
     await expectNoAxeViolations(container);
     unmount();
 
-    for (const [tz, time] of [['utc', first], ['local', new Date('2026-10-25T01:30:00Z')]] as const) {
+    for (const [tz, time] of [
+      ['utc', first],
+      ['local', new Date('2026-10-25T01:30:00Z')],
+    ] as const) {
       const view = renderPlan('fixed', tz, time);
       expect(screen.queryByText(note)).toBeNull();
       view.unmount();
@@ -118,7 +122,13 @@ describe('PlanControls', () => {
 
   it('offers the windows and reports the one chosen', async () => {
     const { user, onWindowChange } = renderPlan();
-    expect(screen.getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual(['12 h', '24 h', '48 h', '72 h', '7 d']);
+    expect(screen.getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
+      '12 h',
+      '24 h',
+      '48 h',
+      '72 h',
+      '7 d',
+    ]);
     expect(screen.getByRole('radio', { name: '24 h' })).toHaveProperty('checked', true);
     await user.click(screen.getByRole('radio', { name: '7 d' }));
     expect(onWindowChange).toHaveBeenCalledExactlyOnceWith(168);

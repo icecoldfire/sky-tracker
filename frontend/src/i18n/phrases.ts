@@ -1,6 +1,6 @@
 // Phrases about the beam and the passes that more than one component uses.
 
-import { pointedDeclination } from '../lib/beam';
+import { pointedDeclination } from '../astro/pointing';
 import { crossesBeam } from '../lib/beamSchedule';
 import type { Beam } from '../lib/beamSchedule';
 import type { BeamCrossing, BeamCulmination, Pass, WindowCulmination } from '../model/types';

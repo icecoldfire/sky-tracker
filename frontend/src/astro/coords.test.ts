@@ -89,7 +89,13 @@ describe('diurnal parallax', () => {
     // Mars seen from Palomar, 2003-08-28 03:17:00 UT. Geocentric apparent
     // alpha = 339.530208, delta = -15.771083, distance 0.37276 AU, H = 288.7958.
     // Published topocentric: alpha' = 22h38m08.54s, delta' = -15°46'30.0".
-    const topo = topocentric({ raDeg: 339.530_208, decDeg: -15.771_083 }, 0.372_76 * AU_KM, 33.356_111, 1706.0, 288.7958);
+    const topo = topocentric(
+      { raDeg: 339.530_208, decDeg: -15.771_083 },
+      0.372_76 * AU_KM,
+      33.356_111,
+      1706.0,
+      288.7958,
+    );
     expect(Math.abs(topo.raDeg - hms(22.0, 38.0, 8.54))).toBeLessThan(1e-4);
     expect(Math.abs(topo.decDeg - dms(-1, 15.0, 46.0, 30.0))).toBeLessThan(1e-4);
   });

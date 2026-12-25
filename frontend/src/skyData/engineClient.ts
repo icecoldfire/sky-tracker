@@ -14,7 +14,10 @@ export function valueOf<T>(outcome: EngineOutcome, accept: Accept<T>): T {
   }
   const value = accept(outcome);
   if (value === undefined) {
-    throw new SkyDataError('failed', { code: 'calculation_failed', detail: `answer of another kind (${outcome.kind})` });
+    throw new SkyDataError('failed', {
+      code: 'calculation_failed',
+      detail: `answer of another kind (${outcome.kind})`,
+    });
   }
   return value;
 }

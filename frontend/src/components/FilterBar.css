@@ -47,7 +47,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2) var(--sp-3);
-  min-height: var(--control-height-small);
+  /* As high as the button that comes and goes in it. */
+  min-height: var(--control-height);
   font-size: var(--fs-sm);
   color: var(--muted);
 }

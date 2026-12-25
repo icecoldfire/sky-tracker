@@ -115,8 +115,12 @@ describe('parseSesame', () => {
 
   it('treats a match without usable coordinates as not found', async () => {
     expect((await parseErrorOf(CAS_A.replace('<jdedeg>58.8113</jdedeg>', ''))).kind).toBe('not_found');
-    expect((await parseErrorOf(CAS_A.replace('<jradeg>350.8584</jradeg>', '<jradeg>n/a</jradeg>'))).kind).toBe('not_found');
-    expect((await parseErrorOf(CAS_A.replace('<jradeg>350.8584</jradeg>', '<jradeg></jradeg>'))).kind).toBe('not_found');
+    expect((await parseErrorOf(CAS_A.replace('<jradeg>350.8584</jradeg>', '<jradeg>n/a</jradeg>'))).kind).toBe(
+      'not_found',
+    );
+    expect((await parseErrorOf(CAS_A.replace('<jradeg>350.8584</jradeg>', '<jradeg></jradeg>'))).kind).toBe(
+      'not_found',
+    );
   });
 
   it('refuses coordinates out of range and a match without a name', async () => {
@@ -124,7 +128,10 @@ describe('parseSesame', () => {
     expect(outOfRange.problem).toEqual({ code: 'lookup_failed', failure: { code: 'coordinates' } });
     expect((await parseErrorOf(CAS_A.replace('350.8584', '360.5'))).kind).toBe('failed');
     // The range is 0 ≤ ra < 360: a full turn is not a right ascension.
-    expect((await parseErrorOf(CAS_A.replace('350.8584', '360'))).problem).toEqual({ code: 'lookup_failed', failure: { code: 'coordinates' } });
+    expect((await parseErrorOf(CAS_A.replace('350.8584', '360'))).problem).toEqual({
+      code: 'lookup_failed',
+      failure: { code: 'coordinates' },
+    });
     expect(parseSesame(CAS_A.replace('350.8584', '359.9999')).ra_deg).toBe(359.9999);
     expect(parseSesame(CAS_A.replace('350.8584', '0')).ra_deg).toBe(0);
     expect((await parseErrorOf(CAS_A.replace('350.8584', '-1'))).kind).toBe('failed');
@@ -140,7 +147,8 @@ describe('parseSesame', () => {
   });
 
   it('does not mistake <oname> for a shorter tag', () => {
-    const answer = '<Sesame><Resolver><o>wrong</o><jradeg>1</jradeg><jdedeg>2</jdedeg><oname> right </oname></Resolver></Sesame>';
+    const answer =
+      '<Sesame><Resolver><o>wrong</o><jradeg>1</jradeg><jdedeg>2</jdedeg><oname> right </oname></Resolver></Sesame>';
     expect(parseSesame(answer)).toEqual({ resolved_name: 'right', ra_deg: 1, dec_deg: 2, object_type: null });
   });
 });
@@ -171,7 +179,8 @@ describe('percentEncode', () => {
 
 describe('resolveName', () => {
   const live = () => new AbortController().signal;
-  const xml = (body: string, status = 200): Response => new Response(body, { status, headers: { 'Content-Type': 'text/xml' } });
+  const xml = (body: string, status = 200): Response =>
+    new Response(body, { status, headers: { 'Content-Type': 'text/xml' } });
 
   function stubFetch(implementation: typeof fetch) {
     const fetchMock = vi.fn<typeof fetch>(implementation);
@@ -227,7 +236,10 @@ describe('resolveName', () => {
   it('reports an error status, without reading the body as an answer', async () => {
     stubFetch(() => Promise.resolve(xml(CAS_A, 503)));
     const error = await lookupErrorOf(() => resolveName('Cas A', live()));
-    expect([error.kind, error.problem]).toEqual(['failed', { code: 'lookup_failed', failure: { code: 'http', status: 503 } }]);
+    expect([error.kind, error.problem]).toEqual([
+      'failed',
+      { code: 'lookup_failed', failure: { code: 'http', status: 503 } },
+    ]);
   });
 
   it('reports a network failure', async () => {
@@ -242,7 +254,10 @@ describe('resolveName', () => {
       vi.spyOn(response, 'text').mockRejectedValue(new TypeError('network error'));
       return Promise.resolve(response);
     });
-    expect((await lookupErrorOf(() => resolveName('Cas A', live()))).problem).toEqual({ code: 'lookup_failed', failure: { code: 'request' } });
+    expect((await lookupErrorOf(() => resolveName('Cas A', live()))).problem).toEqual({
+      code: 'lookup_failed',
+      failure: { code: 'request' },
+    });
   });
 
   it('gives up after the timeout', async () => {

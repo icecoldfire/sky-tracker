@@ -7,7 +7,7 @@ import { parseDecimal } from './decimal';
 import { readSetting, writeSetting } from './settingStorage';
 import type { SaveResult } from './settingStorage';
 import { isRecord } from './shape';
-import type { MeridianSide, Pointing } from './beam';
+import type { MeridianSide, Pointing } from '../astro/pointing';
 import type { ParseResult } from './sexagesimal';
 
 export interface PointingSettings extends Pointing {

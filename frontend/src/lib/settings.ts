@@ -15,6 +15,12 @@ export const LIVE_REFRESH_MS = MS_PER_MINUTE;
 /** How long the animated time must rest before the lists and the table are worked out for it. */
 export const SETTLE_MS = 250;
 
+/**
+ * How long a calculation may take before the page says that it is under way. It is several times
+ * what one takes, so that an indication does not flash by at every change of a setting.
+ */
+export const SLOW_CALCULATION_MS = 400;
+
 /** Lengths of the planned window to choose from, in hours. */
 export const PASS_WINDOWS_H = [12, 24, 48, 72, 168] as const;
 export const PASS_WINDOW_DEFAULT_HOURS = 24;

@@ -28,7 +28,9 @@
   border-bottom: var(--mark-width) solid var(--on-beam);
 }
 
+/* Room for two lines: which of its texts wraps depends on the width. */
 .plan__mode {
+  min-height: 2lh;
   display: flex;
   align-items: center;
   gap: var(--sp-2);

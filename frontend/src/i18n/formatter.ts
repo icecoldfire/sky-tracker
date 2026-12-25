@@ -2,9 +2,19 @@
 
 import { DEG_PER_HOUR, FULL_TURN_DEG, norm360 } from '../astro/angles';
 import { HOURS_PER_DAY, MINUTES_PER_DAY, SIDEREAL_DAY_MS } from '../astro/time';
-import { sideFromAzimuth } from '../lib/beam';
+import { sideFromAzimuth } from '../astro/pointing';
 import { MINUTES_PER_HOUR, MS_PER_MINUTE } from '../lib/duration';
-import { DASH, datePartsIn, dayKey, formatClock, isNumber, isValidDate, pad2, toDate, toSexagesimal } from '../lib/format';
+import {
+  DASH,
+  datePartsIn,
+  dayKey,
+  formatClock,
+  isNumber,
+  isValidDate,
+  pad2,
+  toDate,
+  toSexagesimal,
+} from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
 import { numberText } from '../lib/numberText';
 import type { ParametersOf } from './messageKeys';
@@ -74,7 +84,12 @@ export interface Formatter {
   /** "Thu 24 Dec 2026 19:42": with the year, for times that may lie far from today. */
   fullDateTime: (value: Instant, mode: TimeZoneMode, timeZone?: string) => string;
   /** "19:42", or "Fri 03:10" when that is another calendar day than the one of `reference`. */
-  clockRelative: (value: string | null | undefined, reference: Instant, mode: TimeZoneMode, timeZone?: string) => string;
+  clockRelative: (
+    value: string | null | undefined,
+    reference: Instant,
+    mode: TimeZoneMode,
+    timeZone?: string,
+  ) => string;
   /** Short name of the zone in use: "UTC" or, say, "CET". */
   zone: (mode: TimeZoneMode, at: Date, timeZone?: string) => string;
 }
@@ -169,7 +184,11 @@ export function createFormatter({ locale, t }: Pick<Translator, 'locale' | 't'>)
       const date = toDate(value);
       if (!isValidDate(date)) return DASH;
       const year = datePartsIn(locale, date, mode, { year: 'numeric' }, timeZone)('year');
-      return t('format.fullDayTime', { ...dayParts(date, mode, timeZone), year, time: formatClock(date, mode, timeZone) });
+      return t('format.fullDayTime', {
+        ...dayParts(date, mode, timeZone),
+        year,
+        time: formatClock(date, mode, timeZone),
+      });
     },
     clockRelative: (value, reference, mode, timeZone) => {
       if (value === null || value === undefined) return DASH;

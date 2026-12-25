@@ -16,7 +16,7 @@ import type {
 } from '../model/types';
 
 /** Parameters of the positions at one instant, which is used to the millisecond. */
-export type PositionsParams = Observer & {
+type PositionsParams = Observer & {
   /** The instant as milliseconds since the Unix epoch. */
   readonly timeMs: number;
 };

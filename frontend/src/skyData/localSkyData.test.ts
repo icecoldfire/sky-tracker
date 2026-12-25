@@ -7,14 +7,20 @@ import type { Problem } from '../model/problem';
 import type { LookupResult } from '../model/types';
 import { CUSTOM_SOURCE, storeCustomObject } from '../test/localData';
 import type { SkyEngine } from './engine';
-import { createDirectEngine } from './directEngine';
+import { createDirectEngine } from '../test/directEngine';
 import { createLocalSkyData } from './localSkyData';
 import { SkyDataError } from './skyData';
 
 const catalog = loadCatalog();
 const SITE = { lat: 51.190437, lon: 4.581456, elevation_m: 9 };
 const TIME = '2026-12-24T18:00:00Z';
-const RESOLVED: LookupResult = { name: 'm31', resolved_name: 'M 31', ra_deg: 10.684708, dec_deg: 41.26875, object_type: 'AGN' };
+const RESOLVED: LookupResult = {
+  name: 'm31',
+  resolved_name: 'M 31',
+  ra_deg: 10.684708,
+  dec_deg: 41.26875,
+  object_type: 'AGN',
+};
 const WHY: Problem = { code: 'lookup_name_required' };
 const live = (): AbortSignal => new AbortController().signal;
 
@@ -70,10 +76,13 @@ describe('local SkyData: calculations', () => {
       { params: { ...SITE, min_alt: 20, pointing: null, time: TIME } },
       { params: { ...SITE, min_alt: 20, pointing: null, from: TIME, hours: 24 } },
     ]);
-    expect(asked.map((job) => (job !== null && typeof job === 'object' && 'objects' in job && Array.isArray(job.objects) ? job.objects.length : 0))).toEqual([
-      catalog.objects.length + 1,
-      catalog.objects.length + 1,
-    ]);
+    expect(
+      asked.map((job) =>
+        job !== null && typeof job === 'object' && 'objects' in job && Array.isArray(job.objects)
+          ? job.objects.length
+          : 0,
+      ),
+    ).toEqual([catalog.objects.length + 1, catalog.objects.length + 1]);
   });
 
   it('answers with the sky, the passes and the track of the engine', async () => {
@@ -95,12 +104,16 @@ describe('local SkyData: calculations', () => {
   });
 
   it('rejects the track of an object it does not have with "not_found"', async () => {
-    const error = await failure(setup().skyData.track({ ...SITE, id: 'ghost', from: TIME, hours: 1, step_min: 30 }, live()));
+    const error = await failure(
+      setup().skyData.track({ ...SITE, id: 'ghost', from: TIME, hours: 1, step_min: 30 }, live()),
+    );
     expect(error).toMatchObject({ kind: 'not_found', problem: { code: 'object_not_found', id: 'ghost' } });
   });
 
   it('rejects what the service does not accept with "invalid_input"', async () => {
-    const error = await failure(setup().skyData.sky({ ...SITE, min_alt: 20, pointing: null, time: '2050-06-01T12:00:00Z' }, live()));
+    const error = await failure(
+      setup().skyData.sky({ ...SITE, min_alt: 20, pointing: null, time: '2050-06-01T12:00:00Z' }, live()),
+    );
     expect(error).toMatchObject({
       kind: 'invalid_input',
       problem: { code: 'calculation_input', reason: { code: 'year_range' } },
@@ -127,7 +140,9 @@ describe('local SkyData: one instant', () => {
 
   it('rejects an instant outside the years that are covered with "invalid_input"', async () => {
     const { skyData } = setup();
-    const error = await failure(skyData.positions(catalog.objects, { ...SITE, time: new Date('2050-06-01T12:00:00Z') }, live()));
+    const error = await failure(
+      skyData.positions(catalog.objects, { ...SITE, time: new Date('2050-06-01T12:00:00Z') }, live()),
+    );
     expect(error.kind).toBe('invalid_input');
   });
 

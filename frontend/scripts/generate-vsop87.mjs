@@ -447,7 +447,12 @@ function emitHeader(summary, check) {
 /** @param {string} inputDirectory @param {string} outputFile */
 function generate(inputDirectory, outputFile) {
   const bodies = BODIES.map(({ extension, name, epsilon }) =>
-    parseBody(readFileSync(join(inputDirectory, `VSOP87D.${extension}`), 'ascii'), `VSOP87D.${extension}`, name, epsilon),
+    parseBody(
+      readFileSync(join(inputDirectory, `VSOP87D.${extension}`), 'ascii'),
+      `VSOP87D.${extension}`,
+      name,
+      epsilon,
+    ),
   );
   bodies.forEach(applyCut);
   const checkPath = join(inputDirectory, CHECK_FILE);
@@ -467,7 +472,10 @@ function generate(inputDirectory, outputFile) {
       `${body.name}: the truncated series deviate by ${worstArcsec.toFixed(3)}″, more than the ${bound}″ stated in the header`,
     );
     const variables = VARIABLES.map(({ number, field }) => ({ field, powers: keptPowers(body, number) }));
-    const kept = variables.reduce((sum, { powers }) => sum + powers.reduce((count, terms) => count + terms.length, 0), 0);
+    const kept = variables.reduce(
+      (sum, { powers }) => sum + powers.reduce((count, terms) => count + terms.length, 0),
+      0,
+    );
     summary.push({ body, worstArcsec, kept });
     sections.push(
       `/** ${capitalised(body.name)}: ${kept} of ${body.termCount} terms. */`,

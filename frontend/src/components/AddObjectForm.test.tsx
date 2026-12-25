@@ -64,7 +64,9 @@ describe('AddObjectForm lookup', () => {
     await t.user.type(t.name(), 'Zzyzx 9');
     await t.user.click(t.lookUp());
     expect(
-      await screen.findByText('“Zzyzx 9” was not found by the CDS name resolver. Check the spelling or enter the coordinates by hand.'),
+      await screen.findByText(
+        '“Zzyzx 9” was not found by the CDS name resolver. Check the spelling or enter the coordinates by hand.',
+      ),
     ).toBeTruthy();
     expect(t.ra()).toHaveProperty('value', '');
   });
@@ -82,7 +84,11 @@ describe('AddObjectForm lookup', () => {
 
   it('says where a lookup goes before it is used', () => {
     setup();
-    expect(screen.getByText(/sends this name to the CDS name resolver \(SIMBAD\) in Strasbourg, which may pass it on to one of its mirror sites/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /sends this name to the CDS name resolver \(SIMBAD\) in Strasbourg, which may pass it on to one of its mirror sites/,
+      ),
+    ).toBeTruthy();
     expect(screen.getByText(/the only request this app makes to another service/)).toBeTruthy();
   });
 
@@ -210,7 +216,17 @@ describe('AddObjectForm saving', () => {
       expect(t.onCreated).toHaveBeenCalled();
     });
     expect(stored()).toEqual([
-      { id: 'custom-bare', name: 'Bare', aliases: [], kind: 'other', source: 'custom', ra_deg: 10, dec_deg: 20, flux_jy_1400: null, description: '' },
+      {
+        id: 'custom-bare',
+        name: 'Bare',
+        aliases: [],
+        kind: 'other',
+        source: 'custom',
+        ra_deg: 10,
+        dec_deg: 20,
+        flux_jy_1400: null,
+        description: '',
+      },
     ]);
   });
 
@@ -238,11 +254,7 @@ describe('AddObjectForm saving', () => {
       { code: 'storage_refused', detail: 'the storage is full' },
       'The object was not saved. The browser refused to change its storage (the storage is full).',
     ],
-    [
-      'failed',
-      { code: 'unexpected', detail: null },
-      'The object was not saved. Something unexpected went wrong.',
-    ],
+    ['failed', { code: 'unexpected', detail: null }, 'The object was not saved. Something unexpected went wrong.'],
   ] as const)('explains a save that fails with "%s"', async (kind, problem, shown) => {
     const onCreated = vi.fn<(object: SkyObject) => void>();
     renderWithSkyData(

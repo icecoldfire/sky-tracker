@@ -13,7 +13,16 @@ function manualTask() {
       reject = rej;
     });
   });
-  return { task, signals, resolve: (value: string) => { resolve(value); }, reject: (error: unknown) => { reject(error); } };
+  return {
+    task,
+    signals,
+    resolve: (value: string) => {
+      resolve(value);
+    },
+    reject: (error: unknown) => {
+      reject(error);
+    },
+  };
 }
 /** Lets the reactions to settled promises run. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { nutationAt } from './nutation';
-import { assertClose, julianDay } from './testUtil';
+import { assertClose, julianDay, SIDEREAL_DEG_PER_HOUR } from './testUtil';
 import {
   J2000,
   SECONDS_PER_DAY,
   SIDEREAL_DAY_DAYS,
   SIDEREAL_DAY_MS,
-  SIDEREAL_DEG_PER_HOUR,
   UNIX_EPOCH_JD,
   centuriesSinceJ2000,
   decimalYear,

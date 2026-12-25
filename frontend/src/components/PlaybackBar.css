@@ -63,18 +63,33 @@
   min-width: 0;
 }
 
+/* Each part has the width of its longest text in either language, so that they neither push one
+   another about nor wrap differently while the time runs. */
 .playback__readout {
+  display: flex;
+  flex-wrap: wrap;
   font-size: var(--fs-sm);
+  white-space: pre;
 }
 
 /* The animated time is what the dome shows and the beam sees: the one coloured read-out. */
 .playback__when {
   color: var(--beam);
   font-weight: var(--weight-strong);
+  min-width: 21ch;
 }
 
-.playback__rest {
+.playback__lst,
+.playback__since {
   color: var(--muted);
+}
+
+.playback__lst {
+  min-width: 12ch;
+}
+
+.playback__since {
+  min-width: 28ch;
 }
 
 .playback__scrubber {

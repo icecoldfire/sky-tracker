@@ -16,7 +16,7 @@ import { J2000 } from './time';
 const DAYS_PER_MILLENNIUM = 365_250;
 
 /** One periodic term: amplitude A, phase B (rad) and frequency C (rad per millennium). */
-export type Term = readonly [amplitude: number, phase: number, frequency: number];
+type Term = readonly [amplitude: number, phase: number, frequency: number];
 
 /** The series of one coordinate: `powers[α]` is the series multiplied by `τ^α`. */
 export type Coordinate = readonly (readonly Term[])[];

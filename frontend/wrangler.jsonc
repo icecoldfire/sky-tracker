@@ -3,10 +3,9 @@
 // `npx wrangler deploy` uploads that folder. The response headers come from
 // `public/_headers`, which the build copies into `dist`.
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sky-tracker",
   "compatibility_date": "2026-12-25",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+  },
 }

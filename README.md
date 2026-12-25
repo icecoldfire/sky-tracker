@@ -81,10 +81,12 @@ Then open <http://127.0.0.1:5173>.
 `npm run build` writes the finished site to `frontend/dist/`. It is plain static files with
 relative URLs, so any static host can serve it, from any folder.
 
-Every change must pass these four checks, which the CI workflow also runs:
+Every change must pass these checks, which the CI workflow also runs; `npm run check` runs them all:
 
 ```sh
 npm run lint
+npm run format:check
+npm run knip
 npm run check:scripts
 npm run build
 npm test

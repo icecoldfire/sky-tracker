@@ -1,4 +1,4 @@
-# Response headers for Cloudflare Pages (https://developers.cloudflare.com/pages/configuration/headers/).
+# Response headers, applied by Cloudflare to the static files (https://developers.cloudflare.com/workers/static-assets/headers/).
 # The app is static and computes everything in the browser. Its only outside request is the
 # optional name lookup at CDS Sesame, which may redirect to one of its mirror sites; a mirror that
 # is not listed in connect-src makes that lookup fail (the app then asks for coordinates by hand).

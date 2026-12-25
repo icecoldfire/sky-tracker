@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   controlGroup,
   expectNoAxeViolations,
@@ -7,8 +7,13 @@ import {
   objectsTable,
   renderApp,
   renderAppNow,
+  tableNames,
+  timelineNames,
   WHOLE_PAGE_TIMEOUT_MS,
 } from './test/appHarness';
+import { CATALOGUE_SIZE } from './test/localData';
+
+vi.setConfig({ testTimeout: WHOLE_PAGE_TIMEOUT_MS });
 
 const POINTING_KEY = 'sky-tracker.pointing.v1';
 /** Cassiopeia A culminates 82° above the northern horizon at Broechem. */
@@ -25,7 +30,9 @@ async function scheduleNames(): Promise<string[]> {
 /** "7 of 52 meridian passages are in the beam" → [7, 52]. */
 function beamCount(): [number, number] {
   const section = screen.getByRole('region', { name: 'Transit schedule' });
-  const match = /^(\d+) of (\d+) meridian passages are in the beam$/.exec(within(section).getByRole('status').textContent);
+  const match = /^(\d+) of (\d+) meridian passages are in the beam$/.exec(
+    within(section).getByRole('status').textContent,
+  );
   return [Number(match?.[1]), Number(match?.[2])];
 }
 const savedPointing = (): unknown => JSON.parse(localStorage.getItem(POINTING_KEY) ?? 'null');
@@ -103,6 +110,56 @@ describe('App: planning ahead', () => {
   });
 });
 
+describe('App: only objects that reach the minimum altitude', () => {
+  const domeNames = () =>
+    within(screen.getByRole('group', { name: /^Sky dome/ }))
+      .getAllByRole('button')
+      .map((marker) => marker.getAttribute('aria-label') ?? '');
+  const onlyReachable = async (user: Awaited<ReturnType<typeof renderApp>>['user']) => {
+    await user.click(controlGroup('Show').getByRole('checkbox', { name: /^Only objects that reach/ }));
+  };
+
+  it('shows the Moon everywhere in a week in which it comes up only after the first days', async () => {
+    const { user } = await renderApp();
+    fireEvent.change(screen.getByLabelText('Date and time (CET)'), { target: { value: '2027-01-05T10:00' } });
+    await user.click(screen.getByRole('radio', { name: '7 d' }));
+    await screen.findByText('Tue 5 Jan 2027 10:00 to Tue 12 Jan 2027 10:00 CET');
+    await onlyReachable(user);
+
+    const moonRow = async () =>
+      within(await objectsTable())
+        .getByRole('button', { name: /^Moon/ })
+        .closest('tr');
+    expect((await moonRow())?.textContent).toContain('not above 20° in the next 48 h');
+    expect(domeNames().some((name) => name.startsWith('Moon'))).toBe(true);
+    expect(timelineNames()).toContain('Moon');
+    expect(await scheduleNames()).toContain('Moon');
+    const shown = await tableNames();
+    expect(shown.length).toBeLessThan(CATALOGUE_SIZE);
+    expect(shown).toEqual(expect.arrayContaining([...timelineNames(), ...(await scheduleNames())]));
+
+    // The sky at another moment of the same window is that of the same objects.
+    const twoHoursOn = { target: { value: String(2 * 3_600_000) } };
+    fireEvent.change(screen.getByRole('slider', { name: 'Animated time within the window' }), twoHoursOn);
+    await screen.findByText('Tue 5 Jan 2027 12:00 CET');
+    expect(new Set(await tableNames())).toEqual(new Set(shown));
+  });
+
+  it('shows a source everywhere that comes above the minimum altitude only after a short window', async () => {
+    // Cygnus A drifts through the beam below the pole that night, and is above 60° only the next morning.
+    const { user } = await renderWithPointing({ enabled: true, elevationDeg: 2, direction: 'north', beamWidthDeg: 5 });
+    fireEvent.change(screen.getByRole('slider', { name: /^Minimum altitude/ }), { target: { value: '60' } });
+    await user.click(screen.getByRole('radio', { name: '12 h' }));
+    await screen.findByText('Thu 24 Dec 2026 19:00 to Fri 25 Dec 2026 07:00 CET');
+    await screen.findByRole('heading', { name: /^Passes above 60°/ });
+    await onlyReachable(user);
+    expect(await tableNames()).toContain('Cygnus A');
+    expect(domeNames().some((name) => name.startsWith('Cygnus A'))).toBe(true);
+    expect(headlines().getByRole('button', { name: 'Cygnus A' })).toBeTruthy();
+    expect(await scheduleNames()).toContain('Cygnus A');
+  });
+});
+
 describe('App: dish pointing', () => {
   it('is off at first: next transits as the headline, no beam columns, nothing stored', async () => {
     await renderApp();
@@ -124,8 +181,8 @@ describe('App: dish pointing', () => {
     expect(savedPointing()).toEqual(DEFAULT_ON);
     expect(screen.getByTestId('pointing-declination').textContent).toBe('+21.2°');
     expect(screen.getByTestId('dome-beam')).toBeTruthy();
-    expect(headlines().getByRole('heading').textContent).toBe('Through the beam · next 24 h');
-    await headlines().findByRole('list');
+    // The heading comes with the list it is about.
+    await headlines().findByRole('heading', { name: 'Through the beam · next 24 h' });
 
     const [crossing, total] = beamCount();
     // The transits above the minimum altitude, and what crosses the beam below it or over an edge of the window.
@@ -143,21 +200,6 @@ describe('App: dish pointing', () => {
     expect(screen.getByText(/dishes at 60\.0° south \(declination \+21\.2°\), beam 5\.0°$/)).toBeTruthy();
   });
 
-  it('never shows the crossings of the pointing before: they are worked out anew', async () => {
-    const { user } = await renderWithPointing(DEFAULT_ON);
-    expect(headlines().getByRole('list')).toBeTruthy();
-    await user.click(screen.getByRole('radio', { name: 'North' }));
-    expect(headlines().getByRole('heading').textContent).toBe('Through the beam · next 24 h');
-    expect(headlines().getByText('Working out what is in the beam…')).toBeTruthy();
-    expect(headlines().queryByRole('list')).toBeNull();
-    expect(screen.queryByTestId('beam-interval')).toBeNull();
-    expect(screen.getByTestId('sky-summary').textContent).not.toContain('beam');
-    await waitFor(() => {
-      expect(screen.queryByText('Working out what is in the beam…')).toBeNull();
-    });
-    expect(screen.getByText(/dishes at 60\.0° north/)).toBeTruthy();
-  });
-
   it('says so when the crossings of a new pointing cannot be worked out', async () => {
     const { user, breakEngine } = await renderApp();
     breakEngine('crash');
@@ -170,7 +212,9 @@ describe('App: dish pointing', () => {
     await renderWithPointing(AT_CAS_A);
     const items = headlines().getAllByRole('listitem');
     const casA = items.find((item) => within(item).queryByRole('button', { name: 'Cassiopeia A' }) !== null);
-    expect(casA?.textContent).toMatch(/Cassiopeia A.*\d\d:\d\d \u2013 (\w{3} )?\d\d:\d\d.*Supernova remnant · transit .* CET at 82\.\d°.*off centre: 0\.\d° higher · \d+m$/);
+    expect(casA?.textContent).toMatch(
+      /Cassiopeia A.*\d\d:\d\d \u2013 (\w{3} )?\d\d:\d\d.*Supernova remnant · transit .* CET at 82\.\d°.*off centre: 0\.\d° higher · \d+m$/,
+    );
   });
 
   it('shows all transits again in the schedule, on request', async () => {
@@ -209,13 +253,18 @@ describe('App: dish pointing', () => {
 
   it('says so, with a way out, when nothing crosses the beam', async () => {
     // Straight at the southern horizon with the narrowest beam: nothing above 20° comes close.
-    localStorage.setItem(POINTING_KEY, JSON.stringify({ enabled: true, elevationDeg: 0, direction: 'south', beamWidthDeg: 0.1 }));
+    localStorage.setItem(
+      POINTING_KEY,
+      JSON.stringify({ enabled: true, elevationDeg: 0, direction: 'south', beamWidthDeg: 0.1 }),
+    );
     renderAppNow();
     await objectsTable();
     await screen.findByText(/^0 of \d+ meridian passages are in the beam$/);
     expect(beamCount()[0]).toBe(0);
     expect(screen.queryByRole('table', { name: /^Transit schedule/ })).toBeNull();
-    expect(screen.getByText(/^Nothing crosses the beam in this window\. Try a longer window or a wider beam/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Nothing crosses the beam in this window\. Try a longer window or a wider beam/),
+    ).toBeTruthy();
     expect(headlines().getByText(/^Nothing crosses the beam in this window\. Try a wider beam/)).toBeTruthy();
     expect(screen.getByTestId('sky-summary').textContent).toMatch(/ · 0 objects in the beam within 24 h$/);
   });
@@ -231,8 +280,10 @@ describe('App: dish pointing', () => {
     expect(screen.getByRole('radio', { name: 'North' })).toHaveProperty('checked', true);
     expect(screen.getByRole('textbox', { name: 'Beam width (HPBW)' })).toHaveProperty('value', '5.0');
     expect(savedPointing()).toMatchObject({ enabled: true, direction: 'north', beamWidthDeg: 5 });
-    expect(detail.getByText('The dishes are centred on this transit.')).toBeTruthy();
-    expect(detail.getByRole('button', { name: 'Point dishes at this source' })).toHaveProperty('disabled', true);
+    expect(detail.getByText('The dishes are centred on the next transit.')).toBeTruthy();
+    expect(detail.getByRole('button', { name: 'Point dishes at this source' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
     await waitFor(async () => {
       expect(await scheduleNames()).toContain('Cassiopeia A');
     });
@@ -256,32 +307,39 @@ describe('App: dish pointing', () => {
     // Cassiopeia A culminates at 16:27 CET that day and takes about 20 minutes to leave the beam.
     { reached: 'planned for', planned: '2027-01-15T16:35', offsetMs: 0 },
     { reached: 'animated to', planned: '2027-01-15T16:00', offsetMs: 35 * 60_000 },
-  ])('shows the crossing in progress in the panel, as in the headlines, at a time it is $reached', async ({ planned, offsetMs }) => {
-    const { user } = await renderWithPointing(AT_CAS_A);
-    fireEvent.change(screen.getByLabelText('Date and time (CET)'), { target: { value: planned } });
-    const scrubber = () => screen.getByRole('slider', { name: 'Animated time within the window' });
-    // First the page as planned, then the animation from there.
-    await screen.findByText(`Fri 15 Jan 2027 ${planned.slice(-5)} CET`);
-    if (offsetMs > 0) fireEvent.change(scrubber(), { target: { value: String(offsetMs) } });
-    await screen.findByText('Fri 15 Jan 2027 16:35 CET');
-    await user.click(within(await objectsTable()).getByRole('button', { name: /^Cassiopeia A/ }));
+  ])(
+    'shows the crossing in progress in the panel, as in the headlines, at a time it is $reached',
+    async ({ planned, offsetMs }) => {
+      const { user } = await renderWithPointing(AT_CAS_A);
+      fireEvent.change(screen.getByLabelText('Date and time (CET)'), { target: { value: planned } });
+      const scrubber = () => screen.getByRole('slider', { name: 'Animated time within the window' });
+      // First the page as planned, then the animation from there.
+      await screen.findByText(`Fri 15 Jan 2027 ${planned.slice(-5)} CET`);
+      if (offsetMs > 0) fireEvent.change(scrubber(), { target: { value: String(offsetMs) } });
+      await screen.findByText('Fri 15 Jan 2027 16:35 CET');
+      await user.click(within(await objectsTable()).getByRole('button', { name: /^Cassiopeia A/ }));
 
-    const detail = within(await screen.findByRole('complementary', { name: /Cassiopeia A/ }));
-    const inBeam = () => detail.getByText('In beam').nextElementSibling?.textContent;
-    expect(detail.getByText('Current transit').nextElementSibling?.textContent).toMatch(/^in the beam now, until 16:4\d$/);
-    expect(inBeam()).toMatch(/^16:0\d \u2013 16:4\d$/);
-    const casA = headlines().getAllByRole('listitem').find((item) => within(item).queryByRole('button', { name: 'Cassiopeia A' }) !== null);
-    expect(casA?.querySelector('.in-beam')?.textContent).toBe(inBeam());
+      const detail = within(await screen.findByRole('complementary', { name: /Cassiopeia A/ }));
+      const inBeam = () => detail.getByText('In beam').nextElementSibling?.textContent;
+      expect(detail.getByText('Current transit').nextElementSibling?.textContent).toMatch(
+        /^in the beam now, until 16:4\d$/,
+      );
+      expect(inBeam()).toMatch(/^16:0\d \u2013 16:4\d$/);
+      const casA = headlines()
+        .getAllByRole('listitem')
+        .find((item) => within(item).queryByRole('button', { name: 'Cassiopeia A' }) !== null);
+      expect(casA?.querySelector('.in-beam')?.textContent).toBe(inBeam());
 
-    // An hour on it has left the beam: the next crossing is that of the day after.
-    fireEvent.change(scrubber(), { target: { value: String(offsetMs + 60 * 60_000) } });
-    await screen.findByText('Fri 15 Jan 2027 17:35 CET');
-    expect(detail.getByText('Next transit').nextElementSibling?.textContent).toBe('crosses the beam');
-    expect(inBeam()).toMatch(/^Sat 16:0\d \u2013 Sat 16:4\d$/);
-  });
+      // An hour on it has left the beam: the next crossing is that of the day after.
+      fireEvent.change(scrubber(), { target: { value: String(offsetMs + 60 * 60_000) } });
+      await screen.findByText('Fri 15 Jan 2027 17:35 CET');
+      expect(detail.getByText('Next transit').nextElementSibling?.textContent).toBe('crosses the beam');
+      expect(inBeam()).toMatch(/^Sat 16:0\d \u2013 Sat 16:4\d$/);
+    },
+  );
 
   it('has no accessibility violations with pointing on', async () => {
     const { container } = await renderWithPointing(AT_CAS_A);
     await expectNoAxeViolations(container);
-  }, WHOLE_PAGE_TIMEOUT_MS);
+  });
 });

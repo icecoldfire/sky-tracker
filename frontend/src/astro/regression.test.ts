@@ -12,19 +12,19 @@ import { computePasses, computeSky, computeTrack } from './service';
 const OBJECTS_FILE = './fixtures/regression/objects.json';
 const FILES = import.meta.glob<unknown>('./fixtures/regression/*.json', { eager: true, import: 'default' });
 
-const objects = decodeObjects(FILES[OBJECTS_FILE]);
+const catalogue = decodeObjects(OBJECTS_FILE, FILES[OBJECTS_FILE]);
 const cases = Object.entries(FILES)
   .filter(([file]) => file !== OBJECTS_FILE)
-  .map(([file, content]) => decodeCase(file, content));
+  .map(([file, content]) => decodeCase(file, content, catalogue));
 
 function answer(reference: ReferenceCase): unknown {
   switch (reference.operation) {
     case 'sky':
-      return computeSky(objects, reference.query);
+      return computeSky(reference.objects, reference.query);
     case 'passes':
-      return computePasses(objects, reference.query);
+      return computePasses(reference.objects, reference.query);
     case 'track': {
-      const object = objects.find((candidate) => candidate.id === reference.objectId);
+      const object = reference.objects.find((candidate) => candidate.id === reference.objectId);
       if (object === undefined) throw new Error(`${reference.file}: no object ${reference.objectId}`);
       return computeTrack(object, reference.query);
     }
@@ -39,8 +39,8 @@ function compare(reference: ReferenceCase): Comparison {
 
 describe('the sky service against its frozen expected outputs', () => {
   it('has the whole fixture set to compare with', () => {
-    expect(objects).toHaveLength(49);
-    expect(objects.filter((object) => object.source === 'solar_system').map((object) => object.id)).toEqual([
+    expect(catalogue).toHaveLength(49);
+    expect(catalogue.filter((object) => object.source === 'solar_system').map((object) => object.id)).toEqual([
       'sun',
       'moon',
       'mercury',
@@ -53,9 +53,35 @@ describe('the sky service against its frozen expected outputs', () => {
     ]);
     const count = (operation: ReferenceCase['operation']): number =>
       cases.filter((reference) => reference.operation === operation).length;
-    expect(count('sky')).toBe(21);
-    expect(count('passes')).toBe(14);
+    expect(count('sky')).toBe(24);
+    expect(count('passes')).toBe(21);
     expect(count('track')).toBe(10);
+  });
+
+  it('has the rarer ways through the beam among them, in fixtures with objects of their own', () => {
+    const rows = cases.flatMap((reference) =>
+      reference.operation === 'passes' && reference.objects !== catalogue
+        ? computePasses(reference.objects, reference.query).beam_culminations.map((row) => ({
+            ...row,
+            isSouthern: reference.query.lat < 0,
+          }))
+        : [],
+    );
+    const crossings = rows.filter(({ crossing }) => crossing.kind === 'crossing');
+    const ofBodies = crossings.filter(({ object }) => object.source === 'solar_system');
+    const lower = crossings.filter(({ culmination }) => culmination === 'lower');
+    expect(rows.filter(({ crossing }) => crossing.kind === 'stays').length).toBeGreaterThan(0);
+    // Within five degrees of the pole.
+    expect(crossings.filter(({ object }) => Math.abs(object.dec_deg ?? 0) > 85).length).toBeGreaterThan(0);
+    expect(lower.length).toBeGreaterThan(10);
+    expect(lower.filter(({ object }) => object.id === 'moon').length).toBeGreaterThan(0);
+    for (const list of [crossings, ofBodies]) {
+      expect(list.filter((row) => row.starts_before_window).length).toBeGreaterThan(0);
+      expect(list.filter((row) => row.ends_after_window).length).toBeGreaterThan(0);
+    }
+    expect(crossings.filter((row) => row.isSouthern && row.culmination === 'upper').length).toBeGreaterThan(0);
+    expect(crossings.filter((row) => row.isSouthern && row.culmination === 'lower').length).toBeGreaterThan(0);
+    expect(new Set(rows.map((row) => row.reaches_min_alt))).toEqual(new Set([true, false]));
   });
 
   it.each(cases.map((reference) => [reference.file, reference] as const))(
@@ -102,6 +128,7 @@ describe('compareResults', () => {
     expect(mismatchesOf({ ...reference, lst_hours: 18.50744 })).toHaveLength(1);
     expect(mismatchesOf(withPosition({ next_rise: '2026-12-24T13:00:00Z' }))).toHaveLength(1);
     expect(mismatchesOf(withPosition({ is_up: false }))).toHaveLength(1);
+    expect(mismatchesOf(withPosition({ reaches_min_alt: true }))).toHaveLength(1);
     expect(mismatchesOf(withPosition({ object: { id: 'a', ra_deg: 10.0001 } }))).toHaveLength(1);
     expect(mismatchesOf(withPosition({ extra: 1 }))).toHaveLength(1);
     expect(mismatchesOf({ ...reference, positions: [] })).toHaveLength(1);

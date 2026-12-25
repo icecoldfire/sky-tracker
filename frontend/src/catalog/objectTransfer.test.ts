@@ -5,7 +5,13 @@ import { ImportFileError, planImport, serializeObjects } from './objectTransfer'
 import type { ImportPlan } from './objectTransfer';
 
 const NONE: ReadonlySet<string> = new Set();
-const a = newCustomObject({ name: '3C 295', ra_deg: 212.8355, dec_deg: 52.2028, kind: 'radio_galaxy', flux_jy_1400: 22.7 });
+const a = newCustomObject({
+  name: '3C 295',
+  ra_deg: 212.8355,
+  dec_deg: 52.2028,
+  kind: 'radio_galaxy',
+  flux_jy_1400: 22.7,
+});
 const b = newCustomObject({ name: 'My Source', ra_deg: 10.5, dec_deg: -20.25, description: 'Found in a survey.' });
 
 const accepted = (plan: ImportPlan) => plan.accepted.map((entry) => entry.object);
@@ -104,7 +110,9 @@ describe('planImport', () => {
     expect(fileErrorOf('"text"')).toEqual({ code: 'file_not_export' });
     // A bare list of objects is not the export format either.
     expect(fileErrorOf(JSON.stringify([a, b]))).toEqual({ code: 'file_not_export' });
-    expect(fileErrorOf(JSON.stringify({ format: 'sky-tracker/custom-objects', version: 1 }))).toEqual({ code: 'file_no_objects' });
+    expect(fileErrorOf(JSON.stringify({ format: 'sky-tracker/custom-objects', version: 1 }))).toEqual({
+      code: 'file_no_objects',
+    });
   });
 
   it('refuses another version of the format, and one that names no version', () => {

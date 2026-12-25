@@ -11,6 +11,17 @@
   background: var(--ground);
   border-left: var(--rule-width) solid var(--edge);
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.detail__place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.detail__beam > .answer {
+  width: 100%;
 }
 
 .detail__header {

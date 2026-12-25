@@ -31,8 +31,7 @@ export interface Equatorial {
  *   computed with.
  */
 export type Equinox =
-  | { readonly kind: 'meanOfDate' }
-  | { readonly kind: 'trueOfDate'; readonly equationOfEquinoxesDeg: number };
+  { readonly kind: 'meanOfDate' } | { readonly kind: 'trueOfDate'; readonly equationOfEquinoxesDeg: number };
 
 /** The mean equinox of date. */
 export const MEAN_OF_DATE: Equinox = { kind: 'meanOfDate' };
@@ -68,6 +67,14 @@ export function hourAngleDeg(ofDate: OfDate, jdUt: number, lonEastDeg: number): 
   const sidereal = localSiderealDeg(jdUt, lonEastDeg, ofDate.equinox);
   return norm180(sidereal - ofDate.position.raDeg);
 }
+
+/** Altitude of the zenith. */
+export const ZENITH_ALT_DEG = 90;
+/** Azimuths of the four points of the compass. */
+export const AZIMUTH_NORTH_DEG = 0;
+export const AZIMUTH_EAST_DEG = 90;
+export const AZIMUTH_SOUTH_DEG = 180;
+export const AZIMUTH_WEST_DEG = 270;
 
 /** Altitude and azimuth, degrees. Azimuth is measured from north through east. */
 export interface Horizontal {

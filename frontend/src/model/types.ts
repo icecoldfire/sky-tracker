@@ -2,7 +2,10 @@
 // (`../astro/service`) computes for them. Angles are in degrees; instants are UTC timestamps with
 // whole seconds, such as "2026-12-24T18:30:00Z".
 
+import type { CulminationKind, Visibility } from '../astro/events';
 import type { OffsetDirection, Pointing } from '../astro/pointing';
+
+export type { CulminationKind } from '../astro/events';
 
 export type ObjectKind =
   | 'sun'
@@ -40,8 +43,6 @@ export interface Site {
   lon: number;
   elevation_m: number;
 }
-
-export type Visibility = 'never' | 'always' | 'rises_and_sets';
 
 /** An object at one instant. */
 export interface Position {
@@ -91,8 +92,6 @@ export interface Transit {
   az_deg: number;
 }
 
-export type CulminationKind = 'upper' | 'lower';
-
 /**
  * What an object does around one of its culminations, seen from the beam of the dishes. The instants
  * follow from its own motion, not from the sidereal rate alone.
@@ -109,7 +108,10 @@ export type BeamCrossing =
 export interface BeamCulmination {
   culmination: CulminationKind;
   transit: Transit;
-  /** Distance of the culmination from the centre of the beam, never negative. */
+  /**
+   * Angle on the sky between the culmination and the centre of the beam, 0..180. It is far more than
+   * the beam width for an object that culminates deep below the opposite horizon.
+   */
   offset_deg: number;
   /** Which way from the centre that is. */
   offset_direction: OffsetDirection;
@@ -136,6 +138,13 @@ export interface WindowCulmination extends BeamCulmination {
   starts_before_window: boolean;
   /** The crossing goes on after the window. */
   ends_after_window: boolean;
+  /**
+   * The object is at or above min_alt at some moment of the window: it has at least one pass in
+   * `PassesResult.passes` of the same answer. It is about the window alone, so it is false for a
+   * source that reaches min_alt every day, but not during a window shorter than that; and also when
+   * a crossing under way in the window culminates above min_alt outside it.
+   */
+  reaches_min_alt: boolean;
 }
 
 /** One continuous stretch above min_alt, clipped to the window. */
@@ -162,7 +171,7 @@ export interface Pass {
 }
 
 /** Observer position. A type alias (not an interface) so it can be spread into parameter records. */
-export type LatLon = {
+type LatLon = {
   lat: number;
   lon: number;
 };

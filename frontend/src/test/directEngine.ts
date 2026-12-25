@@ -1,10 +1,10 @@
 // The engine without a worker: the sky service on the calling thread. For tests, which have no
 // worker; the browser uses `createWorkerEngine`, which keeps the service out of the page's script.
 
-import { acceptPasses, acceptPositions, acceptSky, acceptTrack } from './engine';
-import type { Accept, EngineJob, SkyEngine } from './engine';
-import { abortError, valueOf } from './engineClient';
-import { runJob } from './runJob';
+import { acceptPasses, acceptPositions, acceptSky, acceptTrack } from '../skyData/engine';
+import type { Accept, EngineJob, SkyEngine } from '../skyData/engine';
+import { abortError, valueOf } from '../skyData/engineClient';
+import { runJob } from '../skyData/runJob';
 
 /** Runs every job on the calling thread, after the current task has finished. */
 export function createDirectEngine(): SkyEngine {

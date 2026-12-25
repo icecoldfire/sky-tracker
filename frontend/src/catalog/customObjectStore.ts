@@ -84,7 +84,8 @@ function checked(object: SkyObject): CustomObject {
     const kind = isFixedKind(object.kind) ? object.kind : DEFAULT_KIND;
     rebuilt = newCustomObject({ ...object, kind, ra_deg: object.ra_deg, dec_deg: object.dec_deg });
   } catch (e) {
-    if (e instanceof ObjectInputError) throw new Unreadable({ code: 'stored_invalid', id: object.id, problem: e.problem });
+    if (e instanceof ObjectInputError)
+      throw new Unreadable({ code: 'stored_invalid', id: object.id, problem: e.problem });
     throw e;
   }
   if (rebuilt.id !== object.id) throw new Unreadable({ code: 'stored_id_mismatch', id: object.id, name: object.name });

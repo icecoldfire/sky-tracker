@@ -1,12 +1,12 @@
 import { searchTerms } from '../i18n/catalogText';
-import type { ObjectKind, Pass, Position, SkyObject, WindowCulmination } from '../model/types';
+import type { ObjectKind, Pass, Position, SkyObject } from '../model/types';
 
 export interface Filters {
   /** Free text over all names, in every language of the app (case/diacritic/space-insensitive). */
   query: string;
   /** Selected kinds; empty means "all kinds". */
   kinds: ObjectKind[];
-  /** Only objects that reach min altitude at this site (visibility !== "never"). */
+  /** Only objects that reach the minimum altitude; see `reachingObjects`. */
   reachableOnly: boolean;
   /** Minimum 1.4 GHz flux in Jy; null = no limit. Objects with unknown flux fail a limit. */
   minFluxJy: number | null;
@@ -20,9 +20,7 @@ export const DEFAULT_FILTERS: Filters = {
 };
 
 export function filtersActive(f: Filters): boolean {
-  return (
-    f.query.trim() !== '' || f.kinds.length > 0 || f.reachableOnly || f.minFluxJy !== null
-  );
+  return f.query.trim() !== '' || f.kinds.length > 0 || f.reachableOnly || f.minFluxJy !== null;
 }
 
 /**
@@ -47,53 +45,44 @@ function matchesQuery(names: readonly string[], query: string): boolean {
   return wanted !== '' && names.some((name) => normalizeText(name).includes(wanted));
 }
 
-/** Object-level filters (everything except "reachable", which needs a Position). */
-export function matchesObject(object: SkyObject, f: Filters): boolean {
+/**
+ * The ids of the objects that reach the minimum altitude: at some moment of the planned window,
+ * which is what a pass is, or else according to the sky. That says it of a fixed source for any
+ * time, and of a moving body for the days it looks ahead, which may be more or less than the window.
+ */
+export function reachingObjects(
+  positions: readonly Position[] | undefined,
+  passes: readonly Pass[] | undefined,
+): ReadonlySet<string> {
+  const inSky = (positions ?? []).filter((position) => position.visibility !== 'never');
+  return new Set([...inSky, ...(passes ?? [])].map(({ object }) => object.id));
+}
+
+/** Whether an object is shown. `reaching` are the objects that reach the minimum altitude. */
+function matchesObject(object: SkyObject, f: Filters, reaching: ReadonlySet<string>): boolean {
   if (!matchesQuery(searchTerms(object), f.query)) return false;
   if (f.kinds.length > 0 && !f.kinds.includes(object.kind)) return false;
+  if (f.reachableOnly && !reaching.has(object.id)) return false;
   if (f.minFluxJy !== null) {
     if (object.flux_jy_1400 === null || object.flux_jy_1400 < f.minFluxJy) return false;
   }
   return true;
 }
 
-export function filterPositions(positions: readonly Position[], f: Filters): Position[] {
-  return positions.filter(
-    (p) => matchesObject(p.object, f) && (!f.reachableOnly || p.visibility !== 'never'),
-  );
-}
-
-/** A pass only exists for objects that reach min altitude, so `reachableOnly` is a no-op here. */
-export function filterPasses(passes: readonly Pass[], f: Filters): Pass[] {
-  return passes.filter((p) => matchesObject(p.object, f));
-}
-
 /**
- * The culminations of the objects that pass the filters. They include crossings of the beam below
- * the minimum altitude, so `reachableOnly` leaves out the objects whose position says they never
- * reach it.
+ * What belongs to the objects that are shown: positions, passes and culminations alike, so that
+ * every part of the page shows the same objects.
  */
-export function filterCulminations(
-  culminations: readonly WindowCulmination[],
-  positions: readonly Position[],
+export function filterByObject<T extends { readonly object: SkyObject }>(
+  items: readonly T[],
   f: Filters,
-): WindowCulmination[] {
-  const outOfReach = new Set(
-    f.reachableOnly ? positions.filter((p) => p.visibility === 'never').map((p) => p.object.id) : [],
-  );
-  return culminations.filter((c) => matchesObject(c.object, f) && !outOfReach.has(c.object.id));
+  reaching: ReadonlySet<string>,
+): T[] {
+  return items.filter(({ object }) => matchesObject(object, f, reaching));
 }
 
 export type SortKey =
-  | 'name'
-  | 'kind'
-  | 'alt'
-  | 'az'
-  | 'hour_angle'
-  | 'transit_alt'
-  | 'next_transit'
-  | 'rise_set'
-  | 'flux';
+  'name' | 'kind' | 'alt' | 'az' | 'hour_angle' | 'transit_alt' | 'next_transit' | 'rise_set' | 'flux';
 
 type SortDirection = 'asc' | 'desc';
 

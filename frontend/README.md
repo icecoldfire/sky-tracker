@@ -24,8 +24,9 @@ at meridian passage, so the transit time and the transit altitude are the number
   heads the right-hand column with what goes **through the beam** next (time in the beam, transit,
   offset from the beam centre, duration) and lists only those crossings in the schedule ("Show all
   transits" brings the rest back). With pointing off the headline list shows the next transits. A
-  source's detail panel says when it is in the beam and can point the dishes at it. While the
-  crossings of a new pointing are worked out the page says so; it never shows those of the old one.
+  source's detail panel says when it is in the beam and can point the dishes at it: at its next upper
+  transit or, while the dishes point below the celestial pole, at its next lower culmination if that is
+  above the horizon.
   The rules, the same in the panel, the headlines, the schedule, the timeline and the counts:
   - A crossing is listed when the source is above the horizon at some moment of it. One that
     culminates below the minimum altitude is listed too, marked "below your minimum altitude"; the
@@ -36,10 +37,11 @@ at meridian passage, so the transit time and the transit altitude are the number
     and only then the next one.
   - A source so close to the pole that it never leaves the beam is listed once.
   - The line above the dome counts sources; the schedule counts meridian passages.
-  - When the dishes point below the celestial pole, what drifts through the beam is the *lower*
+  - When the dishes point below the celestial pole, what drifts through the beam is the _lower_
     culmination of the sources that do not set: the page then lists, marks and aims at those, and
     says so.
-  - The offset from the beam centre is "higher" or "lower" as seen from the ground, or "across the
+  - The offset from the beam centre is the angle on the sky between the culmination and the axis of
+    the dishes, 0° to 180°. It is "higher" or "lower" as seen from the ground, or "across the
     zenith" when the source culminates on the other side of the zenith from the dishes. A culmination
     exactly at the zenith counts as south.
 - **Time animation**: the bar under the dome plays the planned window. Play/pause, step back and
@@ -53,7 +55,10 @@ at meridian passage, so the transit time and the transit altitude are the number
   timeline scrubs as well. With "reduce motion" set in the system, nothing plays by itself and
   playback moves in one step a second instead of every frame.
 - **Show**: the minimum altitude, a search on name and alias, a minimum flux, and the kinds of
-  object. Kinds are told apart by the shape of their glyph, above and below the minimum altitude by
+  object. "Only objects that reach" the minimum altitude keeps the objects that do so at some moment
+  of the window, and those of which the sky says it: a fixed source that reaches it at all, and the
+  Sun, the Moon or a planet that does in the 48 hours after the time shown. The dome, the lists, the
+  timeline, the schedule and the counts all keep the same objects. Kinds are told apart by the shape of their glyph, above and below the minimum altitude by
   filled and outlined; amber is kept for the beam and what is in it.
 - **Add object** adds a source of your own, at fixed coordinates (so not of the kinds Sun, Moon or
   planet); "Look up" fills in its coordinates by asking the CDS name resolver in Strasbourg (Sesame/SIMBAD) straight from the browser; CDS may redirect the
@@ -85,13 +90,13 @@ pointing is in `src/astro/pointing.ts`.
 
 All in `localStorage`, nothing anywhere else:
 
-| Key                            | What                                             |
-| ------------------------------ | ------------------------------------------------ |
-| `sky-tracker.site.v1`          | A location of your own, when you set one         |
-| `sky-tracker.language.v1`      | English or Dutch; absent while it is Auto        |
-| `sky-tracker.pointing.v1`      | The dish pointing                                |
-| `sky-tracker.custom-objects.v1`| The objects you added                            |
-| `sky-tracker.theme.v1`         | Light or Dark; absent while the theme is System  |
+| Key                             | What                                            |
+| ------------------------------- | ----------------------------------------------- |
+| `sky-tracker.site.v1`           | A location of your own, when you set one        |
+| `sky-tracker.language.v1`       | English or Dutch; absent while it is Auto       |
+| `sky-tracker.pointing.v1`       | The dish pointing                               |
+| `sky-tracker.custom-objects.v1` | The objects you added                           |
+| `sky-tracker.theme.v1`          | Light or Dark; absent while the theme is System |
 
 If the browser gives the page no storage, or has no room left, the objects you add and the settings
 you change last until the page is closed, and the page says which; stored objects that cannot be read are never overwritten or removed without asking.
@@ -104,11 +109,18 @@ you change last until the page is closed, and the page says which; stored object
 | `npm run build`         | Type-check with `tsc -b` (TypeScript 7), then `vite build` into `dist/` |
 | `npm run preview`       | Serve the built `dist/`                                                 |
 | `npm run lint`          | ESLint, type-aware for `src`, plus the Node scripts; `--max-warnings 0` |
+| `npm run format`        | Prettier, over every file it knows; `npm run format:check` only looks   |
+| `npm run knip`          | Knip: files, exports and dependencies nothing uses                      |
 | `npm run check:scripts` | Type-check the Node scripts in `scripts/` with `tsc --checkJs`          |
 | `npm test`              | Vitest, run once: both test projects (see below)                        |
+| `npm run check`         | All of the checks below, in that order                                  |
 
-Developed and tested on Node 24. Install with `npm ci`. A change is done when all four of
-`npm run lint`, `npm run check:scripts`, `npm run build` and `npm test` pass.
+Developed and tested on Node 24. Install with `npm ci`. A change is done when `npm run check` passes: `lint`,
+`format:check`, `knip`, `check:scripts`, `build` and `test`.
+
+Prettier leaves alone what is generated (`src/astro/vsop87Data.ts`) and what is frozen (the regression
+fixtures); see `.prettierignore`. `knip.ts` tells Knip where the worker and the scripts start, and how a
+stylesheet refers to the fonts.
 
 `npm test` runs two Vitest projects: `astro` (the astronomy under `src/astro/`, in plain Node) and
 `app` (everything else, in jsdom, including the accessibility checks with axe).
@@ -128,6 +140,36 @@ that serves static files; no rewrite rules and no server-side code are needed. O
 After loading, the page makes no network request except the name lookup described above. The
 fonts (IBM Plex Sans and IBM Plex Mono, weights 400/500/600, latin and latin-ext) are bundled from
 `@fontsource` and served from the same folder.
+
+## While something is worked out
+
+The page holds still. Nothing is put into the page, taken out of it or replaced because a calculation
+starts, runs or ends:
+
+- The last answer stays on screen until the new one replaces it in one step; the sky and the passes of
+  one change arrive together. Headings, times and lengths in a section are those of the answer
+  it shows, so a section never contradicts itself.
+- `src/lib/answer.ts` is the one place that judges what an answer, or a failure, is to the question the
+  controls ask now. An answer is marked as old (`aria-busy`, and dimmed when that lasts long enough to
+  see) from the moment a control is changed that makes it wrong:
+
+  | Changed                                            | Marked as old                                                            |
+  | -------------------------------------------------- | ------------------------------------------------------------------------ |
+  | the location, or the objects you added             | everything that is worked out                                            |
+  | the time planned for, the minimum altitude         | the lists, the table, the timeline; the dome shows the new limit at once |
+  | the length of the window                           | the passes, the headlines, the schedule                                  |
+  | the pointing                                       | what is said of the beam                                                 |
+  | the clock moving on, the animation or its scrubber | nothing: each list says which time it is for                             |
+  | filters, time zone, language, theme                | nothing: they need no calculation                                        |
+
+- Only a wait longer than `SLOW_CALCULATION_MS` is mentioned, by a mark beside the headings, for which
+  there is always room, and by one polite status for screen readers.
+- When a calculation fails, the answer for another location, or for the beam of another pointing, is
+  hidden and the failure is shown in its place. Any other answer stays, and the failure is shown at the foot of
+  the window. A failure counts only for the question it belongs to.
+- Before the first answer each section holds its place (`components/Answer.tsx`). Lists whose
+  length varies in normal use have a minimum height, and read-outs of the time have fixed widths.
+- Controls are not disabled while something is worked out, and never lose the focus.
 
 ## Languages
 
@@ -155,28 +197,28 @@ under `language`.
 
 The words used for the astronomy in Dutch:
 
-| English                  | Dutch                       |
-| ------------------------ | --------------------------- |
-| altitude                 | hoogte                      |
-| azimuth                  | azimut                      |
-| right ascension          | rechte klimming             |
-| declination              | declinatie                  |
-| hour angle               | uurhoek                     |
-| sidereal time            | sterrentijd                 |
-| transit                  | (meridiaan)doorgang         |
-| lower culmination        | onderste culminatie         |
-| transit schedule         | doorgangsschema             |
-| rise, set                | opkomst, ondergang          |
-| pass (above the minimum altitude) | periode boven de minimumhoogte |
-| minimum altitude         | minimumhoogte               |
-| window                   | tijdvenster                 |
-| dish, dish pointing      | schotel, richting van de schotels |
-| elevation (of a dish)    | elevatie                    |
-| beam, beam width         | bundel, bundelbreedte       |
-| across the zenith        | voorbij het zenit           |
-| flux density             | fluxdichtheid               |
-| calibrator               | ijkbron                     |
-| height above sea level   | hoogte boven zeeniveau      |
+| English                           | Dutch                             |
+| --------------------------------- | --------------------------------- |
+| altitude                          | hoogte                            |
+| azimuth                           | azimut                            |
+| right ascension                   | rechte klimming                   |
+| declination                       | declinatie                        |
+| hour angle                        | uurhoek                           |
+| sidereal time                     | sterrentijd                       |
+| transit                           | (meridiaan)doorgang               |
+| lower culmination                 | onderste culminatie               |
+| transit schedule                  | doorgangsschema                   |
+| rise, set                         | opkomst, ondergang                |
+| pass (above the minimum altitude) | periode boven de minimumhoogte    |
+| minimum altitude                  | minimumhoogte                     |
+| window                            | tijdvenster                       |
+| dish, dish pointing               | schotel, richting van de schotels |
+| elevation (of a dish)             | elevatie                          |
+| beam, beam width                  | bundel, bundelbreedte             |
+| across the zenith                 | voorbij het zenit                 |
+| flux density                      | fluxdichtheid                     |
+| calibrator                        | ijkbron                           |
+| height above sea level            | hoogte boven zeeniveau            |
 
 `LST`, `UTC` and the names of zones are the same in both.
 
@@ -187,13 +229,13 @@ The words used for the astronomy in Dutch:
 - `src/skyData/` — `SkyData`, the one interface the user interface gets its data through (sky,
   passes, tracks, positions, objects, lookup, import and export), with the React context that hands
   the implementation to the components. `localSkyData.ts` implements it on the catalogue, the
-  store of custom objects, the name lookup and the *engine*. The engine runs `src/astro` in a Web
+  store of custom objects, the name lookup and the _engine_. The engine runs `src/astro` in a Web
   Worker (`engineClient.ts`, `engine.worker.ts`, `runJob.ts`) behind a typed message protocol
   (`engine.ts`): one job at a time, jobs nobody waits for any more are never sent. The planetary
   series are therefore loaded by the worker only, and nothing blocks the page: a 7-day window
-  takes about 90 ms to work out with a pointing and 40 ms without, a sky about 30 ms, the positions
+  takes about 55 ms to work out with a pointing and 45 ms without, a sky about 20 ms, the positions
   for one animation frame 1 ms.
-  Tests run the same jobs in place (`directEngine.ts`).
+  Tests run the same jobs in place (`src/test/directEngine.ts`).
 - `src/model/` — the shapes of the data that passes through `SkyData`.
 - `src/catalog/` — the built-in catalogue (`src/data/catalog.json` plus the Sun, the Moon and the
   planets), the default site, the rules for custom objects, their store in `localStorage`, and the
@@ -203,7 +245,9 @@ The words used for the astronomy in Dutch:
 - `src/lib/` — pure helpers: formatting, sexagesimal parsing, dome and timeline geometry, what
   is in the beam now, filters, saved settings, the theme, and the playback (`playback.ts` is the state and
   its transitions, `playbackController.ts` adds the clock, with injectable animation frames).
-- `src/hooks/` — `useQuery` (a calculation with abort, retry and the last good answer),
+- `src/hooks/` — `useQuery` (a calculation with abort and retry; the last answer and the last failure
+  come with the settings they were asked for), `useInStep` (hands out the answers of several
+  calculations together), `useSlow` (whether a wait has become long enough to mention),
   `useAction`, `useDeletions` (deletions that complete whatever is on the page), `useNow`,
   `usePlayback`.
 - `src/components/` — one `.tsx` and one `.css` per component.
@@ -227,7 +271,7 @@ it.
 
 ## Astronomy
 
-Everything is computed in `src/astro/`, mostly after J. Meeus, *Astronomical Algorithms*
+Everything is computed in `src/astro/`, mostly after J. Meeus, _Astronomical Algorithms_
 (2nd ed.):
 
 - `time.ts` – Julian date, mean and apparent sidereal time (ch. 7, 12), and ΔT = TT − UT: before
@@ -308,8 +352,8 @@ Worst deviation from JPL Horizons (geocentric apparent RA/Dec) at ten epochs bet
   It treats the culminations as the extremes of altitude, which is exact for fixed sources and off
   by seconds for the Moon; a moving body that stays above (or below) the minimum altitude for less than that
   around a culmination can be missed.
-- For Sun, Moon and planets, "always up", "never up" and "rises and sets" describe the coming
-  48 hours; a rise or set further away is searched for up to 30 days ahead and shown as "not
+- For Sun, Moon and planets the page says whether they are above the minimum altitude over the coming
+  48 hours, not "always" or "never"; a rise or set further away is searched for up to 30 days ahead and shown as "not
   within the next 30 days" beyond that.
 - A fixed source that only grazes the minimum altitude at culmination (within rounding) counts as never
   reaching it.

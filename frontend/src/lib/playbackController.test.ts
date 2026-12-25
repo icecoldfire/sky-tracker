@@ -33,7 +33,12 @@ function setup(reducedMotion = false) {
 describe('createPlaybackController', () => {
   it('starts paused at the start and asks for no frame', () => {
     const { frames, controller } = setup();
-    expect(controller.getSnapshot()).toMatchObject({ offsetMs: 0, playing: false, coarseOffsetMs: 0, settledOffsetMs: 0 });
+    expect(controller.getSnapshot()).toMatchObject({
+      offsetMs: 0,
+      playing: false,
+      coarseOffsetMs: 0,
+      settledOffsetMs: 0,
+    });
     expect(frames.waiting()).toBe(0);
   });
 

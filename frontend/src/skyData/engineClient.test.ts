@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadCatalog } from '../catalog/catalog';
 import { runJob } from './runJob';
 import type { EngineOutcome, EngineTask, EngineAnswer } from './engine';
-import { createDirectEngine } from './directEngine';
+import { createDirectEngine } from '../test/directEngine';
 import { createWorkerEngine } from './engineClient';
 import type { EnginePort } from './engineClient';
 import { SkyDataError } from './skyData';
@@ -13,9 +13,11 @@ const [first] = objects;
 if (first === undefined) throw new Error('the catalogue is empty');
 
 const skyJob = (time = '2026-12-24T18:00:00Z') => ({ objects, params: { ...SITE, min_alt: 20, pointing: null, time } });
-const passesJob = { objects, params: { ...SITE, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 12 } };
+const passesJob = {
+  objects,
+  params: { ...SITE, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 12 },
+};
 const trackJob = {
- 
   object: first,
   params: { ...SITE, id: first.id, from: '2026-12-24T18:00:00Z', hours: 1, step_min: 30 },
 };
@@ -24,7 +26,12 @@ const live = (): AbortSignal => new AbortController().signal;
 
 /** A worker under the control of the test: it answers when told to. */
 function fakeWorker() {
-  const ports: { posted: EngineTask[]; closed: boolean; answer: (answer: EngineAnswer) => void; fail: (detail: string) => void }[] = [];
+  const ports: {
+    posted: EngineTask[];
+    closed: boolean;
+    answer: (answer: EngineAnswer) => void;
+    fail: (detail: string) => void;
+  }[] = [];
   let failOnPost: string | null = null;
   const open = (): EnginePort => {
     const port: (typeof ports)[number] = {
@@ -76,7 +83,9 @@ describe('createDirectEngine', () => {
     expect((await engine.sky(skyJob(), live())).positions).toHaveLength(objects.length);
     expect((await engine.passes(passesJob, live())).from).toBe('2026-12-24T18:00:00Z');
     expect((await engine.track(trackJob, live())).points).toHaveLength(3);
-    expect((await engine.positions(positionsJob, live())).map((position) => position.id)).toEqual(objects.map((object) => object.id));
+    expect((await engine.positions(positionsJob, live())).map((position) => position.id)).toEqual(
+      objects.map((object) => object.id),
+    );
   });
 
   it('answers later, never during the call', async () => {
@@ -99,7 +108,10 @@ describe('createDirectEngine', () => {
   it('rejects with a SkyDataError of the kind of the failure', async () => {
     const error: unknown = await engine.sky(skyJob('2050-06-01T12:00:00Z'), live()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SkyDataError);
-    expect(error).toMatchObject({ kind: 'invalid_input', problem: { code: 'calculation_input', reason: { code: 'year_range' } } });
+    expect(error).toMatchObject({
+      kind: 'invalid_input',
+      problem: { code: 'calculation_input', reason: { code: 'year_range' } },
+    });
   });
 });
 
@@ -205,7 +217,10 @@ describe('createWorkerEngine', () => {
     const engine = createWorkerEngine(worker.open);
     const sky = engine.sky(skyJob('2050-06-01T12:00:00Z'), live());
     worker.finish();
-    await expect(sky).rejects.toMatchObject({ kind: 'invalid_input', problem: { code: 'calculation_input', reason: { code: 'year_range' } } });
+    await expect(sky).rejects.toMatchObject({
+      kind: 'invalid_input',
+      problem: { code: 'calculation_input', reason: { code: 'year_range' } },
+    });
   });
 
   it('rejects when the worker answers a different question', async () => {
@@ -214,7 +229,10 @@ describe('createWorkerEngine', () => {
     const sky = engine.sky(skyJob(), live());
     const [task] = worker.latest().posted;
     worker.latest().answer({ id: task?.id ?? 0, outcome: runJob({ kind: 'passes', ...passesJob }) });
-    await expect(sky).rejects.toMatchObject({ kind: 'failed', problem: { code: 'calculation_failed', detail: 'answer of another kind (passes)' } });
+    await expect(sky).rejects.toMatchObject({
+      kind: 'failed',
+      problem: { code: 'calculation_failed', detail: 'answer of another kind (passes)' },
+    });
   });
 
   it('when the worker fails: rejects the running job, closes the worker and opens a new one for the next', async () => {

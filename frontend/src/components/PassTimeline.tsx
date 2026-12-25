@@ -54,7 +54,11 @@ function beamSpanClass({ crossing, starts_before_window, ends_after_window, pass
     .join(' ');
 }
 
-function culminationText({ transit, culmination }: BeamScheduleEntry, clock: (iso: string) => string, i18n: I18n): string {
+function culminationText(
+  { transit, culmination }: BeamScheduleEntry,
+  clock: (iso: string) => string,
+  i18n: I18n,
+): string {
   return i18n.t(culmination === 'upper' ? 'timeline.transitAt' : 'timeline.lowerCulminationAt', {
     time: clock(transit.time),
     altitude: i18n.format.deg(transit.alt_deg),
@@ -85,11 +89,18 @@ function passDescription(
     t('timeline.transitAt', { time: clock(time), altitude: format.deg(alt_deg) }),
   );
   const lower = culminations
-    .filter(({ culmination, transit }) => culmination === 'lower' && isWithin(transit, Date.parse(pass.start), Date.parse(pass.end)))
+    .filter(
+      ({ culmination, transit }) =>
+        culmination === 'lower' && isWithin(transit, Date.parse(pass.start), Date.parse(pass.end)),
+    )
     .map((entry) => culminationText(entry, clock, i18n));
   const transits =
-    upper.length === 0 ? [t('timeline.noTransit', { altitude: format.deg(pass.max_alt_deg) }), ...lower] : [...upper, ...lower];
-  const inBeam = culminations.filter(({ crossing }) => crossesBeam(crossing)).map((entry) => inBeamText(entry, clock, i18n));
+    upper.length === 0
+      ? [t('timeline.noTransit', { altitude: format.deg(pass.max_alt_deg) }), ...lower]
+      : [...upper, ...lower];
+  const inBeam = culminations
+    .filter(({ crossing }) => crossesBeam(crossing))
+    .map((entry) => inBeamText(entry, clock, i18n));
   return t('timeline.description', {
     name: pass.object.name,
     span: passSpanText(pass, clock, i18n),
@@ -138,7 +149,12 @@ function trackOf(
   return {
     bars: passes.map((pass) => ({
       pass,
-      description: passDescription(pass, culminations.filter((entry) => entry.pass === pass), clock, i18n),
+      description: passDescription(
+        pass,
+        culminations.filter((entry) => entry.pass === pass),
+        clock,
+        i18n,
+      ),
     })),
     spans,
     ticks: [...times].map((time) => ({

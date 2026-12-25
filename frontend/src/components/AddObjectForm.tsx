@@ -116,7 +116,7 @@ export function AddObjectForm({ onCreated, onCancel }: AddObjectFormProps) {
   };
 
   const startLookup = () => {
-    if (nameMissing) return;
+    if (nameMissing || looking) return;
     setLookedUp(trimmedName);
     lookup.run(trimmedName, (resolved) => {
       setName(resolved.resolved_name);
@@ -129,6 +129,7 @@ export function AddObjectForm({ onCreated, onCancel }: AddObjectFormProps) {
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving) return;
     setSubmitted(true);
     if (nameError !== null || descriptionError !== null) return;
     if (!raResult.ok || !decResult.ok || fluxResult?.ok === false) return;
@@ -163,22 +164,16 @@ export function AddObjectForm({ onCreated, onCancel }: AddObjectFormProps) {
             id={`${id}-name-help`}
             className={`field__help${submitted && nameError !== null ? ' field__help--error' : ''}`}
           >
-            {submitted && nameError !== null
-              ? problem(nameError)
-              : t('objects.nameHelp')}
+            {submitted && nameError !== null ? problem(nameError) : t('objects.nameHelp')}
           </p>
         </div>
-        <button type="button" className="btn" disabled={nameMissing || looking} onClick={startLookup}>
+        <button type="button" className="btn" disabled={nameMissing} aria-disabled={looking} onClick={startLookup}>
           {t(looking ? 'lookup.busy' : 'lookup.start')}
         </button>
       </div>
 
       <div className="add-object__lookup-result" aria-live="polite">
-        {lookup.state.status === 'success' && (
-          <p className="notice notice--ok">
-            {foundText(lookup.state.data)}
-          </p>
-        )}
+        {lookup.state.status === 'success' && <p className="notice notice--ok">{foundText(lookup.state.data)}</p>}
         {lookup.state.status === 'error' && (
           <p className="notice notice--error">{lookupFailureText(lookup.state.error, lookedUp, i18n)}</p>
         )}
@@ -278,7 +273,7 @@ export function AddObjectForm({ onCreated, onCancel }: AddObjectFormProps) {
       )}
 
       <div className="add-object__actions">
-        <button type="submit" className="btn btn--primary" disabled={saving}>
+        <button type="submit" className="btn btn--primary" aria-disabled={saving}>
           {t(saving ? 'objects.saving' : 'objects.save')}
         </button>
         <button type="button" className="btn" onClick={onCancel}>

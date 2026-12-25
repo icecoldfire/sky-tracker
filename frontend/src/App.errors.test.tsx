@@ -9,9 +9,12 @@ import {
   renderAppNow,
   tableNames,
   timelineNames,
+  WHOLE_PAGE_TIMEOUT_MS,
 } from './test/appHarness';
 import { CATALOGUE_SIZE } from './test/localData';
 import { TEST_NOW_ISO } from './test/fixtures';
+
+vi.setConfig({ testTimeout: WHOLE_PAGE_TIMEOUT_MS });
 
 const MS_PER_MINUTE = 60_000;
 const ENGINE_MESSAGE = 'The calculation could not be carried out (the worker stopped).';
@@ -93,14 +96,13 @@ describe('App: the calculation fails', () => {
     await user.type(lon, '4.35');
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
 
-    // The sky of the station is gone at once, before the new calculation has even answered.
-    expect(screen.queryByRole('table')).toBeNull();
     await screen.findByText('Could not work out the passes');
     expect(alertTexts()).toEqual([
       'Could not work out the sky' + ENGINE_MESSAGE + 'Retry',
       'Could not work out the passes' + ENGINE_MESSAGE + 'Retry',
     ]);
     expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('group', { name: /^Sky dome/ })).toBeNull();
     expect(screen.queryByText(/Showing/)).toBeNull();
   });
 });

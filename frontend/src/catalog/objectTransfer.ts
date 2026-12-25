@@ -42,7 +42,7 @@ class EntryError extends Error {
 }
 
 /** An entry of an import file that was not added. */
-export interface SkippedEntry {
+interface SkippedEntry {
   /** Position in the file, counted from 1. */
   position: number;
   /** The entry's name, when it has one. */
@@ -51,7 +51,7 @@ export interface SkippedEntry {
 }
 
 /** An entry of an import file that can be added. */
-export interface AcceptedEntry {
+interface AcceptedEntry {
   /** Position in the file, counted from 1. */
   position: number;
   object: CustomObject;

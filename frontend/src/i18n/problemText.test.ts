@@ -64,15 +64,15 @@ describe('problemText', () => {
       'De bundelbreedte moet tussen 0,5° en 30° liggen.',
     );
     expect(problem({ code: 'site_elevation_range', min: -500, max: 9000 })).toMatch(/9\.000 meter/);
-    expect(problem({ code: 'calculation_input', reason: { code: 'year_range', field: 'time', min: 1900, max: 2100 } })).toBe(
-      'De datum moet tussen de jaren 1900 en 2100 liggen.',
-    );
+    expect(
+      problem({ code: 'calculation_input', reason: { code: 'year_range', field: 'time', min: 1900, max: 2100 } }),
+    ).toBe('De datum moet tussen de jaren 1900 en 2100 liggen.');
     expect(problem({ code: 'lookup_failed', failure: { code: 'http', status: 1503 } })).toContain('HTTP 1503');
   });
 
   it('gives the reason within the sentence about a stored object', () => {
-    expect(i18nFor('en').problem({ code: 'stored_invalid', id: 'x', problem: { code: 'object_name_length', max: 80 } })).toBe(
-      '“x” is not valid. The name can be at most 80 characters.',
-    );
+    expect(
+      i18nFor('en').problem({ code: 'stored_invalid', id: 'x', problem: { code: 'object_name_length', max: 80 } }),
+    ).toBe('“x” is not valid. The name can be at most 80 characters.');
   });
 });

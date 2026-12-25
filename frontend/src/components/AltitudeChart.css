@@ -2,6 +2,10 @@
   min-width: 0;
 }
 
+.alt-chart__blank {
+  background: var(--well);
+}
+
 .alt-chart__svg {
   display: block;
   font-family: var(--font-mono);

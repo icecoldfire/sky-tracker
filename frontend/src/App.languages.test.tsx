@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadCatalog } from './catalog/catalog';
 import { CUSTOM_OBJECTS_KEY } from './catalog/customObjectStore';
 import { localizeObject } from './i18n/catalogText';
@@ -18,6 +18,8 @@ import {
   WHOLE_PAGE_TIMEOUT_MS,
 } from './test/appHarness';
 import { CUSTOM_SOURCE, storeCustomObject } from './test/localData';
+
+vi.setConfig({ testTimeout: WHOLE_PAGE_TIMEOUT_MS });
 
 const POINTING_KEY = 'sky-tracker.pointing.v1';
 const CATALOGUE = loadCatalog().objects;
@@ -66,7 +68,9 @@ async function textsOfWholePage(language: Language): Promise<Set<string>> {
   await user.click(controlGroup(t('topBar.station')).getByRole('button'));
   await user.clear(screen.getByRole('textbox', { name: t('site.name') }));
   await press(t('site.save'));
-  await user.click(within(screen.getByRole('form', { name: t('site.title') })).getByRole('button', { name: t('common.cancel') }));
+  await user.click(
+    within(screen.getByRole('form', { name: t('site.title') })).getByRole('button', { name: t('common.cancel') }),
+  );
 
   // Every transit instead of those in the beam only, and a filter that leaves nothing.
   await user.click(screen.getByRole('checkbox', { name: t('schedule.showAll') }));
@@ -151,8 +155,14 @@ describe('App in Dutch', () => {
     expect(station.getByText(/1420,4 MHz · basislijn van 149 golflengten/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Hemel boven de Urania-interferometer' })).toBeTruthy();
     expect(screen.getByText('do 24 dec 2026 19:00 CET')).toBeTruthy();
-    expect(screen.getByText(/^Urania-interferometer \(51,190° NB, 4,581° OL\) · do 24 dec 2026 19:00 tot vr 25 dec 2026 19:00 CET/)).toBeTruthy();
-    expect(await tableNames()).toEqual(expect.arrayContaining(['Zon', 'Maan', 'Saturnus', 'Rosettenevel', 'Cassiopeia A']));
+    expect(
+      screen.getByText(
+        /^Urania-interferometer \(51,190° NB, 4,581° OL\) · do 24 dec 2026 19:00 tot vr 25 dec 2026 19:00 CET/,
+      ),
+    ).toBeTruthy();
+    expect(await tableNames()).toEqual(
+      expect.arrayContaining(['Zon', 'Maan', 'Saturnus', 'Rosettenevel', 'Cassiopeia A']),
+    );
     expect(timelineNames().length).toBeGreaterThan(5);
   });
 
@@ -226,28 +236,39 @@ describe('App in Dutch', () => {
 
   it('has no accessibility violations, with the forms and the detail panel open', async () => {
     chooseLanguage('nl');
-    localStorage.setItem(POINTING_KEY, JSON.stringify({ enabled: true, elevationDeg: 60, direction: 'south', beamWidthDeg: 5 }));
+    localStorage.setItem(
+      POINTING_KEY,
+      JSON.stringify({ enabled: true, elevationDeg: 60, direction: 'south', beamWidthDeg: 5 }),
+    );
     const { user, container } = await renderApp();
     await user.click(screen.getByRole('button', { name: 'Locatie wijzigen' }));
     await user.click(screen.getByRole('button', { name: 'Object toevoegen' }));
     await user.click(within(await objectsTable()).getByRole('button', { name: 'Zon' }));
     await screen.findByRole('img', { name: /^Hoogte van Zon/ });
     await expectNoAxeViolations(container);
-  }, WHOLE_PAGE_TIMEOUT_MS);
+  });
 
-  it('has no text left in English, in any state of the page', async () => {
-    const english = await textsOfWholePage('en');
-    const dutch = await textsOfWholePage('nl');
-    expect(dutch.size).toBeGreaterThan(300);
-    const names = CATALOGUE.flatMap((object) => {
-      const [inEnglish, inDutch] = [localizeObject(object, 'en'), localizeObject(object, 'nl')];
-      return [inEnglish.name, ...inEnglish.aliases].filter((name) => [inDutch.name, ...inDutch.aliases].includes(name));
-    });
-    const withoutAllowed = (text: string): string => {
-      const rest = [...names, CUSTOM_SOURCE.name].sort((a, b) => b.length - a.length).reduce((left, name) => left.replaceAll(name, ''), text);
-      return SAME_IN_BOTH.reduce((left, pattern) => left.replace(pattern, ''), rest);
-    };
-    const untranslated = [...dutch].filter((text) => english.has(text) && /\p{L}/u.test(withoutAllowed(text)));
-    expect(untranslated).toEqual([]);
-  }, 3 * WHOLE_PAGE_TIMEOUT_MS);
+  it(
+    'has no text left in English, in any state of the page',
+    async () => {
+      const english = await textsOfWholePage('en');
+      const dutch = await textsOfWholePage('nl');
+      expect(dutch.size).toBeGreaterThan(300);
+      const names = CATALOGUE.flatMap((object) => {
+        const [inEnglish, inDutch] = [localizeObject(object, 'en'), localizeObject(object, 'nl')];
+        return [inEnglish.name, ...inEnglish.aliases].filter((name) =>
+          [inDutch.name, ...inDutch.aliases].includes(name),
+        );
+      });
+      const withoutAllowed = (text: string): string => {
+        const rest = [...names, CUSTOM_SOURCE.name]
+          .sort((a, b) => b.length - a.length)
+          .reduce((left, name) => left.replaceAll(name, ''), text);
+        return SAME_IN_BOTH.reduce((left, pattern) => left.replace(pattern, ''), rest);
+      };
+      const untranslated = [...dutch].filter((text) => english.has(text) && /\p{L}/u.test(withoutAllowed(text)));
+      expect(untranslated).toEqual([]);
+    },
+    3 * WHOLE_PAGE_TIMEOUT_MS,
+  );
 });

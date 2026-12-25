@@ -35,7 +35,10 @@ const circumpolar = makePass(
     end: TO,
     starts_before_window: true,
     ends_after_window: true,
-    transits: [makeTransit('2026-12-24T18:01:00Z', { alt_deg: 61.4 }), makeTransit('2026-12-25T17:57:00Z', { alt_deg: 61.4 })],
+    transits: [
+      makeTransit('2026-12-24T18:01:00Z', { alt_deg: 61.4 }),
+      makeTransit('2026-12-25T17:57:00Z', { alt_deg: 61.4 }),
+    ],
   },
 );
 
@@ -104,12 +107,17 @@ describe('PassTimeline', () => {
 
   it('orders rows by earliest transit and puts transit-less objects last by start', () => {
     renderTimeline([openEnd, openStart, ordinary, circumpolar]);
-    const labels = within(screen.getByRole('list')).getAllByRole('button').map((b) => b.textContent);
+    const labels = within(screen.getByRole('list'))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
     expect(labels).toEqual(['3C 390.3', 'Taurus A', 'Cygnus A', 'Virgo A']);
   });
 
   it('puts several passes of one object on the same row', () => {
-    const second = makePass({ id: 'tau-a', name: 'Taurus A', aliases: [] }, { start: '2026-12-25T17:00:00Z', end: TO, ends_after_window: true, transits: [] });
+    const second = makePass(
+      { id: 'tau-a', name: 'Taurus A', aliases: [] },
+      { start: '2026-12-25T17:00:00Z', end: TO, ends_after_window: true, transits: [] },
+    );
     renderTimeline([ordinary, second]);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getAllByRole('img')).toHaveLength(2);
@@ -148,7 +156,9 @@ describe('PassTimeline', () => {
   it('carries the exact times of each row for the detail line', () => {
     renderTimeline([ordinary]);
     const detail = screen.getByRole('listitem').querySelector('.timeline__row-detail');
-    expect(detail?.textContent).toBe('Taurus A, above the minimum altitude: 19:00 \u2013 23:00; transit 21:00 at 82.3°.');
+    expect(detail?.textContent).toBe(
+      'Taurus A, above the minimum altitude: 19:00 \u2013 23:00; transit 21:00 at 82.3°.',
+    );
     expect(detail?.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getByText('Point at a row, or focus its name, for the exact times.')).toBeTruthy();
   });
@@ -158,7 +168,6 @@ describe('PassTimeline', () => {
     const beamWith = (...culminations: WindowBeam['culminations']): WindowBeam => ({
       pointing: { elevationDeg: 82, direction: 'north', beamWidthDeg: 5 },
       latDeg: 51.190437,
-      answer: 'current',
       culminations,
     });
     const taurus = makeWindowCulmination(ordinary.object);

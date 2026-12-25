@@ -184,12 +184,7 @@ function spanOnClock(fromMs: number, toMs: number, tz: TimeZoneMode): number {
  * that they stay on round hours and on midnight across a change to or from summer time. There are at
  * most `maxTicks`, in order and each at an instant of its own.
  */
-export function axisTicks(
-  fromMs: number,
-  toMs: number,
-  tz: TimeZoneMode,
-  maxTicks = DEFAULT_MAX_TICKS,
-): AxisTick[] {
+export function axisTicks(fromMs: number, toMs: number, tz: TimeZoneMode, maxTicks = DEFAULT_MAX_TICKS): AxisTick[] {
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) return [];
   const stepHours = tickStepHours(spanOnClock(fromMs, toMs, tz), maxTicks);
   const stepDays = Math.max(1, stepHours / HOURS_PER_DAY);

@@ -3,8 +3,7 @@
 // they are joined to the passes above the minimum altitude, picked and counted.
 
 import type { BeamCrossing, Pass, WindowCulmination } from '../model/types';
-import { samePointing } from './beam';
-import type { Pointing } from './beam';
+import type { Pointing } from '../astro/pointing';
 import { compareEntries } from './timeline';
 import type { ScheduleEntry } from './timeline';
 
@@ -14,22 +13,9 @@ export interface Beam {
   latDeg: number;
 }
 
-/**
- * Whether there is an answer for the dishes as they point now: `current`, or it is being worked out,
- * or that failed.
- */
-export type BeamAnswer = 'current' | 'working' | 'failed';
-
-/** Judges the latest answer, which was worked out for `answered`, against where the dishes point now. */
-export function beamAnswerFor(now: Pointing | null, answered: Pointing | null | undefined, failed: boolean): BeamAnswer {
-  if (now === null || (answered && samePointing(now, answered))) return 'current';
-  return failed ? 'failed' : 'working';
-}
-
 /** The beam during a planned window. */
 export interface WindowBeam extends Beam {
-  answer: BeamAnswer;
-  /** The culminations that matter for the beam; none as long as the answer is not current. */
+  /** The culminations that matter for the beam with this pointing. */
   culminations: readonly WindowCulmination[];
 }
 
@@ -68,6 +54,11 @@ export function buildBeamSchedule(
   return culminations.map((entry) => ({ ...entry, pass: passOf(entry, passes) })).sort(compareEntries);
 }
 
+/** Whether a crossing is over at `atMs`. One that misses the beam or never leaves it has no end. */
+export function isOver(crossing: BeamCrossing, atMs: number): boolean {
+  return crossing.kind === 'crossing' && Date.parse(crossing.exit) < atMs;
+}
+
 /** How many objects are in the beam at some moment of the window; one that crosses twice counts once. */
 export function countInBeam(culminations: readonly WindowCulmination[]): number {
   return new Set(culminations.filter(({ crossing }) => crossesBeam(crossing)).map(({ object }) => object.id)).size;
@@ -78,10 +69,7 @@ export function countInBeam(culminations: readonly WindowCulmination[]): number 
  * crossing at that moment counts, one that has already left does not.
  */
 export function upcomingInBeam(entries: readonly BeamScheduleEntry[], afterMs: number): BeamScheduleEntry[] {
-  return entries.filter(
-    ({ crossing }) =>
-      crossing.kind === 'stays' || (crossing.kind === 'crossing' && Date.parse(crossing.exit) >= afterMs),
-  );
+  return entries.filter(({ crossing }) => crossesBeam(crossing) && !isOver(crossing, afterMs));
 }
 
 /** The schedule entries whose transit is at or after `afterMs`. */

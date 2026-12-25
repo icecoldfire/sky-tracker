@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { InstantPosition } from '../astro/service';
 import { usePlaybackValue } from '../hooks/usePlayback';
-import type { Pointing } from '../lib/beam';
+import type { Pointing } from '../astro/pointing';
 import { toInstant } from '../lib/format';
 import { createLatestOnly } from '../lib/latestOnly';
 import type { PlaybackController } from '../lib/playbackController';
@@ -31,8 +31,8 @@ function moveTo(positions: readonly Position[], moved: Moved, minAlt: number): P
 
 interface LiveDomeProps {
   controller: PlaybackController;
-  /** The objects to plot, as worked out for the time the tables show. */
-  positions: readonly Position[];
+  /** The objects to plot, as worked out for the time the tables show; undefined while there are none. */
+  positions: readonly Position[] | undefined;
   observer: Observer;
   /** Start of the planned window; the dome shows this instant plus the animated offset. */
   planMs: number;
@@ -48,7 +48,16 @@ interface LiveDomeProps {
  * are at most a frame behind the read-out. While the animation plays, the labels are placed for
  * the coarser time the controller hands out a few times a second, so that they hold still.
  */
-export function LiveDome({ controller, positions, observer, planMs, minAlt, beam, selectedId, onSelect }: LiveDomeProps) {
+export function LiveDome({
+  controller,
+  positions,
+  observer,
+  planMs,
+  minAlt,
+  beam,
+  selectedId,
+  onSelect,
+}: LiveDomeProps) {
   const skyData = useSkyData();
   const offsetMs = usePlaybackValue(controller, (s) => s.offsetMs);
   const coarseOffsetMs = usePlaybackValue(controller, (s) => s.coarseOffsetMs);
@@ -63,8 +72,9 @@ export function LiveDome({ controller, positions, observer, planMs, minAlt, beam
       setMoved(null);
     }),
   );
-  const objects = useMemo(() => positions.map((position) => position.object), [positions]);
+  const objects = useMemo(() => positions?.map((position) => position.object), [positions]);
   useEffect(() => {
+    if (objects === undefined) return;
     latest.run(async (signal) => {
       const found = await skyData.positions(objects, { ...observer, time: new Date(timeMs) }, signal);
       return { observer, byId: new Map(found.map((instant) => [instant.id, instant])) };
@@ -79,7 +89,7 @@ export function LiveDome({ controller, positions, observer, planMs, minAlt, beam
 
   const current = useMemo(
     // An answer for another observer is of no use here; the one for this observer is on its way.
-    () => (moved !== null && moved.observer === observer ? moveTo(positions, moved, minAlt) : positions),
+    () => (positions && moved?.observer === observer ? moveTo(positions, moved, minAlt) : positions),
     [moved, observer, positions, minAlt],
   );
   const [held, setHeld] = useState({ coarseOffsetMs, positions: current });

@@ -11,9 +11,7 @@ function withMessage(content: unknown, path: string, message: unknown): unknown 
   if (!isRecord(content)) throw new Error(`nothing at "${path}"`);
   const [key = '', ...rest] = path.split('.');
   const next = rest.length === 0 ? message : withMessage(content[key], rest.join('.'), message);
-  return Object.fromEntries(
-    Object.entries({ ...content, [key]: next }).filter(([, value]) => value !== undefined),
-  );
+  return Object.fromEntries(Object.entries({ ...content, [key]: next }).filter(([, value]) => value !== undefined));
 }
 
 function localeOf(messages: ReadonlyMap<string, Message>): string {

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   controlGroup,
   expectNoAxeViolations,
@@ -10,6 +10,8 @@ import {
   WHOLE_PAGE_TIMEOUT_MS,
 } from './test/appHarness';
 import { CATALOGUE_SIZE } from './test/localData';
+
+vi.setConfig({ testTimeout: WHOLE_PAGE_TIMEOUT_MS });
 
 const STATION = { lat: 51.190437, lon: 4.581456, elevation_m: 9 };
 
@@ -31,8 +33,12 @@ describe('App: loaded', () => {
     expect(timelineNames().length).toBeGreaterThan(5);
 
     // One calculation each, for the station and the frozen time; nothing is fetched.
-    expect(jobParams(jobs(), 'sky')).toEqual([{ ...STATION, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' }]);
-    expect(jobParams(jobs(), 'passes')).toEqual([{ ...STATION, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 24 }]);
+    expect(jobParams(jobs(), 'sky')).toEqual([
+      { ...STATION, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' },
+    ]);
+    expect(jobParams(jobs(), 'passes')).toEqual([
+      { ...STATION, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 24 },
+    ]);
     expect(fetched()).toEqual([]);
   });
 
@@ -46,7 +52,7 @@ describe('App: loaded', () => {
   it('has no accessibility violations', async () => {
     const { container } = await renderApp();
     await expectNoAxeViolations(container);
-  }, WHOLE_PAGE_TIMEOUT_MS);
+  });
 });
 
 describe('App: minimum altitude', () => {
@@ -78,7 +84,9 @@ describe('App: filters', () => {
     expect(screen.getByText('1 of 49 objects')).toBeTruthy();
     expect(screen.getByTestId('sky-summary').textContent).toBe('1 of 1 above 20°');
     expect(timelineNames()).toEqual(['Cassiopeia A']);
-    expect(within(screen.getByRole('group', { name: /^Sky dome/ })).queryByRole('button', { name: /^Cygnus A/ })).toBeNull();
+    expect(
+      within(screen.getByRole('group', { name: /^Sky dome/ })).queryByRole('button', { name: /^Cygnus A/ }),
+    ).toBeNull();
   });
 
   it('filters by one or more kinds', async () => {
@@ -126,7 +134,9 @@ describe('App: time zone', () => {
 
     expect(screen.getByText('Thu 24 Dec 2026 19:00 CET')).toBeTruthy();
     expect(within(schedule).getByRole('columnheader', { name: 'Transit (CET)' })).toBeTruthy();
-    expect(screen.getByTestId('playback-readout').textContent).toMatch(/^Thu 24 Dec 19:00 CET · LST \d\d:\d\d · start of the window$/);
+    expect(screen.getByTestId('playback-readout').textContent).toMatch(
+      /^Thu 24 Dec 19:00 CET · LST \d\d:\d\d · start of the window$/,
+    );
     const localTime = firstTime();
 
     await user.click(screen.getByRole('radio', { name: 'UTC' }));

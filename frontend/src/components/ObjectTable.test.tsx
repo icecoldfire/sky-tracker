@@ -6,14 +6,43 @@ import { makePosition, TEST_NOW_ISO } from '../test/fixtures';
 import { renderUi } from '../test/appHarness';
 import { ObjectTable } from './ObjectTable';
 
-const casA = makePosition({}, { alt_deg: 60, az_deg: 10, hour_angle_deg: -20, transit_alt_deg: 82, next_transit: '2026-12-24T19:20:00Z' });
+const casA = makePosition(
+  {},
+  { alt_deg: 60, az_deg: 10, hour_angle_deg: -20, transit_alt_deg: 82, next_transit: '2026-12-24T19:20:00Z' },
+);
 const virA = makePosition(
   { id: 'vir-a', name: 'Virgo A', aliases: ['M 87'], kind: 'radio_galaxy', flux_jy_1400: 210 },
-  { alt_deg: 12, az_deg: 200, hour_angle_deg: 40, transit_alt_deg: 51, next_transit: '2026-12-25T06:00:00Z', is_up: false },
+  {
+    alt_deg: 12,
+    az_deg: 200,
+    hour_angle_deg: 40,
+    transit_alt_deg: 51,
+    next_transit: '2026-12-25T06:00:00Z',
+    is_up: false,
+  },
 );
 const sun = makePosition(
-  { id: 'sun', name: 'Sun', aliases: [], kind: 'sun', flux_jy_1400: null, source: 'solar_system', ra_deg: null, dec_deg: null },
-  { alt_deg: -30, az_deg: 300, hour_angle_deg: 120, transit_alt_deg: 15, visibility: 'never', next_rise: null, next_set: null, is_up: false, next_transit: '2026-12-25T11:00:00Z' },
+  {
+    id: 'sun',
+    name: 'Sun',
+    aliases: [],
+    kind: 'sun',
+    flux_jy_1400: null,
+    source: 'solar_system',
+    ra_deg: null,
+    dec_deg: null,
+  },
+  {
+    alt_deg: -30,
+    az_deg: 300,
+    hour_angle_deg: 120,
+    transit_alt_deg: 15,
+    visibility: 'never',
+    next_rise: null,
+    next_set: null,
+    is_up: false,
+    next_transit: '2026-12-25T11:00:00Z',
+  },
 );
 
 function renderTable(positions: Position[], tz: 'utc' | 'local' = 'utc') {
@@ -107,14 +136,20 @@ describe('ObjectTable cells', () => {
 
   it('describes rise/set from visibility, with a labelled dash for a missing time', () => {
     const always = makePosition({ id: 'a', name: 'Always' }, { visibility: 'always', next_rise: null, next_set: null });
-    const farSet = makePosition({ id: 'm', name: 'Far Set' }, { visibility: 'rises_and_sets', is_up: true, next_set: null });
-    const farRise = makePosition({ id: 'n', name: 'Far Rise' }, { visibility: 'rises_and_sets', is_up: false, alt_deg: 5, next_rise: null });
+    const farSet = makePosition(
+      { id: 'm', name: 'Far Set' },
+      { visibility: 'rises_and_sets', is_up: true, next_set: null },
+    );
+    const farRise = makePosition(
+      { id: 'n', name: 'Far Rise' },
+      { visibility: 'rises_and_sets', is_up: false, alt_deg: 5, next_rise: null },
+    );
     renderTable([casA, virA, sun, always, farSet, farRise]);
     const row = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
 
     expect(row('Cassiopeia A').textContent).toContain('sets Fri 02:00');
     expect(row('Virgo A').textContent).toContain('rises Fri 10:00');
-    expect(row('Sun').textContent).toContain('never above 20°');
+    expect(row('Sun').textContent).toContain('not above 20° in the next 48 h');
     expect(row('Always').textContent).toContain('always up');
     expect(within(row('Far Set')).getByText('no set within the next 30 days')).toBeTruthy();
     expect(within(row('Far Rise')).getByText('no rise within the next 30 days')).toBeTruthy();

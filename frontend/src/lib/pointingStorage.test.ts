@@ -26,8 +26,14 @@ describe('parseElevation', () => {
   it('explains what is wrong instead of clamping', () => {
     expect(parseElevation('')).toEqual({ ok: false, error: { code: 'degrees_required', field: 'elevation' } });
     expect(parseElevation('up')).toEqual({ ok: false, error: { code: 'degrees_not_number', field: 'elevation' } });
-    expect(parseElevation('90.1')).toEqual({ ok: false, error: { code: 'degrees_range', field: 'elevation', min: 0, max: 90 } });
-    expect(parseElevation('-1')).toEqual({ ok: false, error: { code: 'degrees_range', field: 'elevation', min: 0, max: 90 } });
+    expect(parseElevation('90.1')).toEqual({
+      ok: false,
+      error: { code: 'degrees_range', field: 'elevation', min: 0, max: 90 },
+    });
+    expect(parseElevation('-1')).toEqual({
+      ok: false,
+      error: { code: 'degrees_range', field: 'elevation', min: 0, max: 90 },
+    });
   });
 });
 
@@ -41,14 +47,22 @@ describe('parseBeamWidth', () => {
   it('rejects everything else with a message', () => {
     expect(parseBeamWidth(' ')).toEqual({ ok: false, error: { code: 'degrees_required', field: 'beam_width' } });
     expect(parseBeamWidth('wide')).toEqual({ ok: false, error: { code: 'degrees_not_number', field: 'beam_width' } });
-    expect(parseBeamWidth('0')).toEqual({ ok: false, error: { code: 'degrees_range', field: 'beam_width', min: 0.1, max: 30 } });
-    expect(parseBeamWidth('31')).toEqual({ ok: false, error: { code: 'degrees_range', field: 'beam_width', min: 0.1, max: 30 } });
+    expect(parseBeamWidth('0')).toEqual({
+      ok: false,
+      error: { code: 'degrees_range', field: 'beam_width', min: 0.1, max: 30 },
+    });
+    expect(parseBeamWidth('31')).toEqual({
+      ok: false,
+      error: { code: 'degrees_range', field: 'beam_width', min: 0.1, max: 30 },
+    });
   });
 });
 
 describe('parsePointingSettings', () => {
   it('reads a stored pointing', () => {
-    expect(parsePointingSettings('{"enabled":true,"elevationDeg":82.2,"direction":"north","beamWidthDeg":4.9}')).toEqual({
+    expect(
+      parsePointingSettings('{"enabled":true,"elevationDeg":82.2,"direction":"north","beamWidthDeg":4.9}'),
+    ).toEqual({
       enabled: true,
       elevationDeg: 82.2,
       direction: 'north',

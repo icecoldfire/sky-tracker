@@ -8,7 +8,11 @@ const MS_PER_HOUR = 3_600_000;
 
 function renderCursor(windowMs = 24 * MS_PER_HOUR) {
   const frames = manualFrames();
-  const controller = createPlaybackController({ scheduler: frames.scheduler, windowMs, prefersReducedMotion: () => false });
+  const controller = createPlaybackController({
+    scheduler: frames.scheduler,
+    windowMs,
+    prefersReducedMotion: () => false,
+  });
   render(<TimelineCursor controller={controller} />);
   return { controller, frames };
 }

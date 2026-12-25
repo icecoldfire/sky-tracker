@@ -1,7 +1,20 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SkyDataError } from '../skyData/skyData';
-import { useQuery } from './useQuery';
+import { useQuery as useQueryFor } from './useQuery';
+
+/** The query with what it returns as flat values: the data, whose it is, and the error. */
+function useQuery(key: string | null, settings: string, fetcher: (signal: AbortSignal) => Promise<string>) {
+  const { answer, failure, loading, reload } = useQueryFor(key, settings, fetcher);
+  return {
+    data: answer?.data,
+    dataOf: answer?.settings,
+    error: failure?.error,
+    errorOf: failure?.settings,
+    loading,
+    reload,
+  };
+}
 
 interface Deferred {
   signal: AbortSignal;
@@ -119,7 +132,7 @@ describe('useQuery', () => {
     expect(result.current).toMatchObject({ loading: true, data: 'first', error: undefined });
   });
 
-  it('keeps the last good data, marked stale, when a refresh in the same scope fails', async () => {
+  it('keeps the last good data when a refresh fails, and the error until a refresh succeeds', async () => {
     const { fetcher, call } = manualFetcher();
     const { result, rerender } = renderHook(({ k }: { k: string }) => useQuery(k, 'site-a', fetcher), {
       initialProps: { k: 'site-a@18:00' },
@@ -130,27 +143,27 @@ describe('useQuery', () => {
     await waitFor(() => {
       expect(result.current.data).toBe('sky at 18:00');
     });
-    expect(result.current.stale).toBe(false);
-
     rerender({ k: 'site-a@18:01' });
-    expect(result.current).toMatchObject({ data: 'sky at 18:00', loading: true, stale: false });
+    expect(result.current).toMatchObject({ data: 'sky at 18:00', loading: true, error: undefined });
     act(() => {
       call(1).reject(new SkyDataError('engine', { code: 'engine_failed', detail: 'the worker stopped' }));
     });
     await waitFor(() => {
       expect(result.current.error?.kind).toBe('engine');
     });
-    expect(result.current).toMatchObject({ data: 'sky at 18:00', loading: false, stale: true });
+    expect(result.current).toMatchObject({ data: 'sky at 18:00', loading: false });
 
-    // The next refresh succeeds: fresh data, no error, no longer stale.
+    // Nothing changes while the next refresh runs; it succeeds: fresh data, no error.
     rerender({ k: 'site-a@18:02' });
+    expect(result.current).toMatchObject({ data: 'sky at 18:00', loading: true });
+    expect(result.current.error?.kind).toBe('engine');
     act(() => {
       call(2).resolve('sky at 18:02');
     });
     await waitFor(() => {
       expect(result.current.data).toBe('sky at 18:02');
     });
-    expect(result.current).toMatchObject({ error: undefined, stale: false });
+    expect(result.current).toMatchObject({ error: undefined, loading: false });
   });
 
   it('keeps the data when a reload of the same key fails', async () => {
@@ -169,12 +182,12 @@ describe('useQuery', () => {
       call(1).reject(new SkyDataError('engine', { code: 'engine_failed', detail: null }));
     });
     await waitFor(() => {
-      expect(result.current.stale).toBe(true);
+      expect(result.current.error?.kind).toBe('engine');
     });
     expect(result.current.data).toBe('first');
   });
 
-  it('never returns data from another scope: not while the new scope loads, not after it fails', async () => {
+  it('says which settings the data and the error belong to: those of the question, not the current ones', async () => {
     const { fetcher, call } = manualFetcher();
     const { result, rerender } = renderHook(({ site }: { site: string }) => useQuery(`${site}@18:00`, site, fetcher), {
       initialProps: { site: 'broechem' },
@@ -187,19 +200,30 @@ describe('useQuery', () => {
     });
 
     rerender({ site: 'brussels' });
-    expect(result.current).toMatchObject({ data: undefined, loading: true, stale: false });
+    expect(result.current).toMatchObject({ data: 'sky over Broechem', dataOf: 'broechem', loading: true });
     act(() => {
       call(1).reject(new SkyDataError('invalid_input', { code: 'latitude_range' }));
     });
     await waitFor(() => {
       expect(result.current.error?.kind).toBe('invalid_input');
     });
-    expect(result.current).toMatchObject({ data: undefined, stale: false });
+    expect(result.current).toMatchObject({ dataOf: 'broechem', errorOf: 'brussels' });
+
+    rerender({ site: 'antwerp' });
+    expect(result.current).toMatchObject({ dataOf: 'broechem', errorOf: 'brussels', loading: true });
+    act(() => {
+      call(2).resolve('sky over Antwerp');
+    });
+    await waitFor(() => {
+      expect(result.current).toMatchObject({ data: 'sky over Antwerp', dataOf: 'antwerp', error: undefined });
+    });
   });
 
   it('does not stack runs: every superseded run is aborted', () => {
     const { fetcher, call } = manualFetcher();
-    const { rerender } = renderHook(({ k }: { k: string }) => useQuery(k, 'scope', fetcher), { initialProps: { k: '1' } });
+    const { rerender } = renderHook(({ k }: { k: string }) => useQuery(k, 'scope', fetcher), {
+      initialProps: { k: '1' },
+    });
     for (const k of ['2', '3', '4']) rerender({ k });
     expect(fetcher).toHaveBeenCalledTimes(4);
     expect([0, 1, 2, 3].map((i) => call(i).signal.aborted)).toEqual([true, true, true, false]);
@@ -215,7 +239,7 @@ describe('useQuery', () => {
     expect(result.current.error).toBeUndefined();
   });
 
-  it('retries the same key on reload, clearing the error once it succeeds', async () => {
+  it('retries the same key on reload, keeping the error until it succeeds', async () => {
     const { fetcher, call } = manualFetcher();
     const { result } = renderHook(() => useQuery('a', 'scope', fetcher));
     act(() => {
@@ -228,7 +252,8 @@ describe('useQuery', () => {
     act(() => {
       result.current.reload();
     });
-    expect(result.current).toMatchObject({ loading: true, error: undefined });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.error?.kind).toBe('engine');
     act(() => {
       call(1).resolve('back');
     });
@@ -241,7 +266,9 @@ describe('useQuery', () => {
   it('does nothing while the key is null', () => {
     const { fetcher } = manualFetcher();
     const initialProps: { k: string | null } = { k: null };
-    const { result, rerender } = renderHook(({ k }: { k: string | null }) => useQuery(k, 'scope', fetcher), { initialProps });
+    const { result, rerender } = renderHook(({ k }: { k: string | null }) => useQuery(k, 'scope', fetcher), {
+      initialProps,
+    });
     expect(result.current).toMatchObject({ loading: false, data: undefined, error: undefined });
     expect(fetcher).not.toHaveBeenCalled();
     rerender({ k: 'a' });

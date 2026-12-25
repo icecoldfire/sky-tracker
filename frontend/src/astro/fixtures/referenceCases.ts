@@ -28,16 +28,16 @@ const DIRECTIONS: readonly MeridianSide[] = ['south', 'north'];
 const OBJECT_SOURCES: readonly ObjectSource[] = ['builtin', 'solar_system', 'custom'];
 
 /** One fixture: a query with the output expected for it. */
-export type ReferenceCase =
-  | { readonly operation: 'sky'; readonly file: string; readonly query: SkyQuery; readonly expected: unknown }
-  | { readonly operation: 'passes'; readonly file: string; readonly query: PassesQuery; readonly expected: unknown }
-  | {
-      readonly operation: 'track';
-      readonly file: string;
-      readonly objectId: string;
-      readonly query: TrackQuery;
-      readonly expected: unknown;
-    };
+export type ReferenceCase = {
+  readonly file: string;
+  /** What the query is about: the objects of the fixture itself, or else the shared catalogue. */
+  readonly objects: readonly SkyObject[];
+  readonly expected: unknown;
+} & (
+  | { readonly operation: 'sky'; readonly query: SkyQuery }
+  | { readonly operation: 'passes'; readonly query: PassesQuery }
+  | { readonly operation: 'track'; readonly objectId: string; readonly query: TrackQuery }
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -100,15 +100,19 @@ function pointingOf(value: unknown, what: string): Pointing | null {
   };
 }
 
-/** The catalogue the expected outputs were computed from. */
-export function decodeObjects(value: unknown): SkyObject[] {
-  if (!Array.isArray(value)) throw new Error('objects.json is not a list');
-  return value.map((item: unknown, index) => skyObjectOf(item, `objects[${index}]`));
+/** A list of objects, such as the catalogue that most expected outputs were computed from. */
+export function decodeObjects(file: string, value: unknown): SkyObject[] {
+  if (!Array.isArray(value)) throw new Error(`${file}: the objects are not a list`);
+  return value.map((item: unknown, index) => skyObjectOf(item, `${file}: objects[${index}]`));
 }
 
-/** One fixture file: the parameters of a query and the output expected for it. */
-export function decodeCase(file: string, value: unknown): ReferenceCase {
-  const { operation, query: rawQuery, response: expected } = recordOf(value, file);
+/**
+ * One fixture file: the parameters of a query and the output expected for it. It may bring its own
+ * `objects`; otherwise the query is about those of the `catalogue`.
+ */
+export function decodeCase(file: string, value: unknown, catalogue: readonly SkyObject[]): ReferenceCase {
+  const { operation, query: rawQuery, objects: ownObjects, response: expected } = recordOf(value, file);
+  const objects = ownObjects === undefined ? catalogue : decodeObjects(file, ownObjects);
   const values = recordOf(rawQuery, `${file}: query`);
   const site = {
     lat: numberOf(values.lat, `${file}: lat`),
@@ -120,6 +124,7 @@ export function decodeCase(file: string, value: unknown): ReferenceCase {
       return {
         operation,
         file,
+        objects,
         query: {
           ...site,
           minAlt: numberOf(values.min_alt, `${file}: min_alt`),
@@ -132,6 +137,7 @@ export function decodeCase(file: string, value: unknown): ReferenceCase {
       return {
         operation,
         file,
+        objects,
         query: {
           ...site,
           minAlt: numberOf(values.min_alt, `${file}: min_alt`),
@@ -145,6 +151,7 @@ export function decodeCase(file: string, value: unknown): ReferenceCase {
       return {
         operation,
         file,
+        objects,
         objectId: stringOf(values.id, `${file}: id`),
         query: {
           ...site,

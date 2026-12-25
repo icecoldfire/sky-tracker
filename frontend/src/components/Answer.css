@@ -1,0 +1,32 @@
+.answer {
+  position: relative;
+  min-width: 0;
+}
+
+/* The delay keeps an answer that comes at once, as most do, from flickering. */
+.answer__content {
+  min-width: 0;
+  transition: opacity 0.15s linear;
+}
+
+.answer--updating > .answer__content {
+  opacity: 0.55;
+  transition-delay: 0.1s;
+}
+
+.answer__failure {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+}
+
+/* Ruled like the lists it stands for. */
+.skeleton {
+  background-image: linear-gradient(var(--rule-faint) var(--rule-width), transparent var(--rule-width));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer__content {
+    transition-duration: 0s;
+  }
+}

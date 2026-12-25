@@ -16,7 +16,10 @@ export function makeObject(overrides: Partial<SkyObject> = {}): SkyObject {
   };
 }
 
-export function makePosition(object: Partial<SkyObject> = {}, overrides: Partial<Omit<Position, 'object'>> = {}): Position {
+export function makePosition(
+  object: Partial<SkyObject> = {},
+  overrides: Partial<Omit<Position, 'object'>> = {},
+): Position {
   return {
     object: makeObject(object),
     ra_deg: 350.85,
@@ -75,6 +78,7 @@ export function makeWindowCulmination(
     crossing: makeCrossing('2026-12-24T20:40:20Z', '2026-12-24T21:19:40Z'),
     starts_before_window: false,
     ends_after_window: false,
+    reaches_min_alt: true,
     ...overrides,
   };
 }

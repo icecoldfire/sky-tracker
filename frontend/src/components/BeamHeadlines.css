@@ -8,6 +8,12 @@
   margin-bottom: var(--sp-3);
 }
 
+/* Room for five entries and the line under them: the list gets shorter as time goes by, and what
+   follows stays put. */
+.headlines__body {
+  min-height: 32rem;
+}
+
 /* One entry: name and time on the first line, the particulars underneath. */
 .headlines__item {
   display: grid;
@@ -63,6 +69,10 @@
 }
 
 @media (max-width: 26rem) {
+  .headlines__body {
+    min-height: 41rem;
+  }
+
   .headlines__item {
     grid-template-columns: minmax(0, 1fr);
   }

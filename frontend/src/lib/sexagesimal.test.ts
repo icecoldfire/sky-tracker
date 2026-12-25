@@ -34,9 +34,12 @@ describe('parseRa', () => {
     expect(value(parseRa('23h23m24,5s'))).toBe(value(parseRa('23h23m24.5s')));
   });
 
-  it.each(['', '   ', 'abc', '-10', '360', '24 00 00', '12 60 00', '12 30 61', '1 2 3 4', '12.5 30'])('rejects %j', (input) => {
-    expect(parseRa(input).ok).toBe(false);
-  });
+  it.each(['', '   ', 'abc', '-10', '360', '24 00 00', '12 60 00', '12 30 61', '1 2 3 4', '12.5 30'])(
+    'rejects %j',
+    (input) => {
+      expect(parseRa(input).ok).toBe(false);
+    },
+  );
 
   it.each(['23m', '24s', '5s 3h', '10m 3h', '3h 5s 10m', '3h 4h', '3h 10m 20m', '12:', ':30', '12::30', '1,2,3'])(
     'refuses %j: the parts must come in order, from the hours on',

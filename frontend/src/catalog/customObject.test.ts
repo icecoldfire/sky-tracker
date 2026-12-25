@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ObjectProblem } from '../model/problem';
 import type { NewObject } from '../model/types';
-import { characterCount, customObjectId, DESCRIPTION_MAX_CHARS, NAME_MAX_CHARS, newCustomObject, ObjectInputError } from './customObject';
+import {
+  characterCount,
+  customObjectId,
+  DESCRIPTION_MAX_CHARS,
+  NAME_MAX_CHARS,
+  newCustomObject,
+  ObjectInputError,
+} from './customObject';
 
 const newObject = (overrides: Partial<NewObject> = {}): NewObject => ({
   name: 'ok',
@@ -36,17 +43,29 @@ describe('newCustomObject', () => {
   });
 
   it('keeps what was given', () => {
-    const object = newCustomObject(newObject({ name: '3C 295', kind: 'radio_galaxy', flux_jy_1400: 22.7, description: '  A cluster galaxy. ' }));
-    expect(object).toMatchObject({ id: 'custom-3c-295', kind: 'radio_galaxy', flux_jy_1400: 22.7, description: 'A cluster galaxy.' });
+    const object = newCustomObject(
+      newObject({ name: '3C 295', kind: 'radio_galaxy', flux_jy_1400: 22.7, description: '  A cluster galaxy. ' }),
+    );
+    expect(object).toMatchObject({
+      id: 'custom-3c-295',
+      kind: 'radio_galaxy',
+      flux_jy_1400: 22.7,
+      description: 'A cluster galaxy.',
+    });
     expect(newCustomObject(newObject({ flux_jy_1400: null })).flux_jy_1400).toBeNull();
     expect(newCustomObject(newObject({ flux_jy_1400: 0 })).flux_jy_1400).toBe(0);
   });
 
   it('accepts the ends of the ranges that are included', () => {
     expect(newCustomObject(newObject({ ra_deg: 0, dec_deg: -90 }))).toMatchObject({ ra_deg: 0, dec_deg: -90 });
-    expect(newCustomObject(newObject({ ra_deg: 359.9999, dec_deg: 90 }))).toMatchObject({ ra_deg: 359.9999, dec_deg: 90 });
+    expect(newCustomObject(newObject({ ra_deg: 359.9999, dec_deg: 90 }))).toMatchObject({
+      ra_deg: 359.9999,
+      dec_deg: 90,
+    });
     expect(newCustomObject(newObject({ name: 'x'.repeat(NAME_MAX_CHARS) })).name).toHaveLength(NAME_MAX_CHARS);
-    expect(newCustomObject(newObject({ description: 'd'.repeat(DESCRIPTION_MAX_CHARS) })).description).toHaveLength(DESCRIPTION_MAX_CHARS);
+    expect(newCustomObject(newObject({ description: 'd'.repeat(DESCRIPTION_MAX_CHARS) })).description).toHaveLength(
+      DESCRIPTION_MAX_CHARS,
+    );
   });
 
   it('refuses names that are empty, too long or without a letter or digit', () => {
@@ -75,7 +94,10 @@ describe('newCustomObject', () => {
     expect(refusal(newObject({ flux_jy_1400: -1 }))).toEqual(flux);
     expect(refusal(newObject({ flux_jy_1400: Number.NaN }))).toEqual(flux);
     expect(refusal(newObject({ flux_jy_1400: Number.POSITIVE_INFINITY }))).toEqual(flux);
-    expect(refusal(newObject({ description: 'd'.repeat(DESCRIPTION_MAX_CHARS + 1) }))).toEqual({ code: 'object_description_length', max: 500 });
+    expect(refusal(newObject({ description: 'd'.repeat(DESCRIPTION_MAX_CHARS + 1) }))).toEqual({
+      code: 'object_description_length',
+      max: 500,
+    });
   });
 
   it.each(['sun', 'moon', 'planet'] as const)('refuses the kind "%s", which has no fixed coordinates', (kind) => {

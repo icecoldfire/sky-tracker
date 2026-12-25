@@ -11,6 +11,19 @@
   margin: 0 var(--page-gutter);
 }
 
+/* What went wrong with something the user changed. It has its place at the end of the page, where it
+   moves nothing, and is held in view at the foot of the window. */
+.app__messages {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  max-height: 50vh;
+  margin-top: auto;
+  padding: 0 var(--page-gutter);
+  overflow-y: auto;
+  background: var(--ground);
+}
+
 .app__columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -51,6 +64,11 @@
   gap: var(--sp-2) var(--sp-5);
 }
 
+/* A line of its own, whatever its length, and on a narrow page two. */
+.app__sky-head > .answer {
+  flex: 1 0 100%;
+}
+
 .app__sky-title {
   font-size: var(--fs-xl);
   font-weight: var(--weight-medium);
@@ -59,6 +77,12 @@
 .app__sky-summary {
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+@media (max-width: 40rem) {
+  .app__sky-summary {
+    min-height: 2lh;
+  }
 }
 
 .app__sky-summary strong {

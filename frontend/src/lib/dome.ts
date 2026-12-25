@@ -2,8 +2,7 @@
 // north up and EAST ON THE LEFT, i.e. the view you get lying on your back looking up.
 
 import { clampUnit, toDegrees, toRadians } from '../astro/angles';
-
-const ZENITH_ALT_DEG = 90;
+import { ZENITH_ALT_DEG } from '../astro/coords';
 
 interface Point {
   x: number;
@@ -52,7 +51,8 @@ export function skyCircleOutline(
     // Destination on the sphere after going the distance d from the centre along `bearing`.
     const sinAlt = Math.sin(alt0) * Math.cos(d) + Math.cos(alt0) * Math.sin(d) * Math.cos(bearing);
     const alt = Math.asin(clampUnit(sinAlt));
-    const az = az0 + Math.atan2(Math.sin(bearing) * Math.sin(d) * Math.cos(alt0), Math.cos(d) - Math.sin(alt0) * sinAlt);
+    const az =
+      az0 + Math.atan2(Math.sin(bearing) * Math.sin(d) * Math.cos(alt0), Math.cos(d) - Math.sin(alt0) * sinAlt);
     outline.push(altAzToXY(toDegrees(alt), toDegrees(az), radius));
   }
   return outline;
@@ -99,8 +99,7 @@ export function textWidth(text: string, fontSize: number): number {
 /** A diagonal placement moves the label by this share of the gap along each axis (45°). */
 const DIAGONAL_SHARE = Math.SQRT1_2;
 
-const overlaps = (a: Rect, b: Rect): boolean =>
-  a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+const overlaps = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
 const contains = (outer: Rect, inner: Rect): boolean =>
   inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1;
@@ -128,15 +127,7 @@ export interface LabelInput {
 }
 
 /** Where a label sits relative to its marker. */
-export type LabelSlot =
-  | 'right'
-  | 'left'
-  | 'above'
-  | 'below'
-  | 'upperRight'
-  | 'upperLeft'
-  | 'lowerRight'
-  | 'lowerLeft';
+type LabelSlot = 'right' | 'left' | 'above' | 'below' | 'upperRight' | 'upperLeft' | 'lowerRight' | 'lowerLeft';
 
 export interface PlacedLabel {
   x: number;

@@ -17,7 +17,8 @@ function catalogText(section: CatalogSection, id: string, language: Language): s
   return typeof message === 'string' ? message : undefined;
 }
 
-const nameIn = (object: SkyObject, language: Language): string => catalogText('names', object.id, language) ?? object.name;
+const nameIn = (object: SkyObject, language: Language): string =>
+  catalogText('names', object.id, language) ?? object.name;
 
 const aliasesIn = (object: SkyObject, language: Language): string[] =>
   object.aliases.map((alias) => catalogText('aliases', slug(alias), language) ?? alias);

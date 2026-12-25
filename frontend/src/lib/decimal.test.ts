@@ -16,7 +16,10 @@ describe('parseDecimal', () => {
     expect(parseDecimal(text)).toBe(value);
   });
 
-  it.each(['', ' ', '-', ',', '1.234,5', '1,234,567', '1 000', '1e3', '0x10', 'Infinity', '12 m'])('refuses %j', (text) => {
-    expect(parseDecimal(text)).toBeNull();
-  });
+  it.each(['', ' ', '-', ',', '1.234,5', '1,234,567', '1 000', '1e3', '0x10', 'Infinity', '12 m'])(
+    'refuses %j',
+    (text) => {
+      expect(parseDecimal(text)).toBeNull();
+    },
+  );
 });

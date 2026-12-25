@@ -14,8 +14,8 @@ describe('numberText', () => {
 
   it('leaves other signs alone', () => {
     expect(numberText(new Intl.NumberFormat('en-GB', { signDisplay: 'exceptZero' }), 3)).toBe('+3');
-    expect(numberText(new Intl.NumberFormat('en-GB', { style: 'unit', unit: 'kilometer-per-hour', unitDisplay: 'long' }), 3)).toBe(
-      '3 kilometres per hour',
-    );
+    expect(
+      numberText(new Intl.NumberFormat('en-GB', { style: 'unit', unit: 'kilometer-per-hour', unitDisplay: 'long' }), 3),
+    ).toBe('3 kilometres per hour');
   });
 });

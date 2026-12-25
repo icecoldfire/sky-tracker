@@ -22,8 +22,6 @@ export const UNIX_EPOCH_JD = 2_440_587.5;
 const SIDEREAL_RATE = 1.002_737_909_35;
 /** Rotation of the Earth with respect to the stars, degrees per (solar) day. */
 export const SIDEREAL_DEG_PER_DAY = FULL_TURN_DEG * SIDEREAL_RATE;
-/** The same per (solar) hour: 15.041069°. */
-export const SIDEREAL_DEG_PER_HOUR = SIDEREAL_DEG_PER_DAY / HOURS_PER_DAY;
 /** Length of a sidereal day in (solar) days. */
 export const SIDEREAL_DAY_DAYS = FULL_TURN_DEG / SIDEREAL_DEG_PER_DAY;
 /** Length of a sidereal day in milliseconds: 23 h 56 min 4.09 s. */
@@ -52,7 +50,7 @@ const JD_YEAR_2000 = 2_451_544.5;
 const DELTA_T_FIRST_YEAR = 1700;
 
 /** ΔT in seconds at January 1.0 of a year. */
-export type DeltaTKnot = readonly [year: number, seconds: number];
+type DeltaTKnot = readonly [year: number, seconds: number];
 
 /**
  * Observed ΔT in seconds at January 1.0 of the given year: USNO/IERS `deltat.data`
@@ -101,8 +99,7 @@ const DELTA_T_SEGMENTS: readonly DeltaTSegment[] = [
     before: 1860,
     origin: 1800,
     coefficients: [
-      13.72, -0.332_447, 0.006_861_2, 0.004_111_6, -0.000_374_36, 0.000_012_127_2, -0.000_000_169_9,
-      0.000_000_000_875,
+      13.72, -0.332_447, 0.006_861_2, 0.004_111_6, -0.000_374_36, 0.000_012_127_2, -0.000_000_169_9, 0.000_000_000_875,
     ],
   },
   {

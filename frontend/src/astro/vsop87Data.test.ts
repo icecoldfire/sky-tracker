@@ -3,9 +3,7 @@ import type { Series } from './vsop87';
 import { EARTH, JUPITER, MARS, MERCURY, NEPTUNE, SATURN, URANUS, VENUS } from './vsop87Data';
 
 function termCount(series: Series): number {
-  return [series.longitude, series.latitude, series.radius]
-    .flat()
-    .reduce((count, terms) => count + terms.length, 0);
+  return [series.longitude, series.latitude, series.radius].flat().reduce((count, terms) => count + terms.length, 0);
 }
 
 // Pin of the generated table: the number of terms per planet, variable and power of τ, and a
@@ -32,14 +30,54 @@ const PINNED: readonly {
   /** {@link checksum} of the series. */
   readonly checksum: string;
 }[] = [
-  { name: 'MERCURY', series: MERCURY, counts: { longitude: [83, 10, 5], latitude: [35, 8, 3], radius: [51, 7, 3] }, checksum: 'ded8e8eedff31f76' },
-  { name: 'VENUS', series: VENUS, counts: { longitude: [84, 12, 3], latitude: [45, 4, 3, 1], radius: [55, 4, 1] }, checksum: 'dbb72dc2316d9634' },
-  { name: 'EARTH', series: EARTH, counts: { longitude: [221, 39, 4, 1], latitude: [54, 2], radius: [152, 11, 2, 1] }, checksum: '8633bdd80ba266a3' },
-  { name: 'MARS', series: MARS, counts: { longitude: [328, 84, 9, 2], latitude: [112, 20, 3, 1], radius: [221, 50, 4, 2] }, checksum: '2b53b90c0985e652' },
-  { name: 'JUPITER', series: JUPITER, counts: { longitude: [159, 51, 12, 2], latitude: [56, 16, 5], radius: [98, 31, 5] }, checksum: '97c922e18d297fac' },
-  { name: 'SATURN', series: SATURN, counts: { longitude: [310, 79, 19, 6], latitude: [105, 32, 9, 2], radius: [205, 54, 14, 3] }, checksum: 'e6d55c1a3d7f477e' },
-  { name: 'URANUS', series: URANUS, counts: { longitude: [298, 57, 9], latitude: [86, 20, 3], radius: [219, 37, 2] }, checksum: 'e2d681f28dcd6d95' },
-  { name: 'NEPTUNE', series: NEPTUNE, counts: { longitude: [63, 9, 1], latitude: [23, 7, 1], radius: [47, 3] }, checksum: '9d10364a9b25f6ae' },
+  {
+    name: 'MERCURY',
+    series: MERCURY,
+    counts: { longitude: [83, 10, 5], latitude: [35, 8, 3], radius: [51, 7, 3] },
+    checksum: 'ded8e8eedff31f76',
+  },
+  {
+    name: 'VENUS',
+    series: VENUS,
+    counts: { longitude: [84, 12, 3], latitude: [45, 4, 3, 1], radius: [55, 4, 1] },
+    checksum: 'dbb72dc2316d9634',
+  },
+  {
+    name: 'EARTH',
+    series: EARTH,
+    counts: { longitude: [221, 39, 4, 1], latitude: [54, 2], radius: [152, 11, 2, 1] },
+    checksum: '8633bdd80ba266a3',
+  },
+  {
+    name: 'MARS',
+    series: MARS,
+    counts: { longitude: [328, 84, 9, 2], latitude: [112, 20, 3, 1], radius: [221, 50, 4, 2] },
+    checksum: '2b53b90c0985e652',
+  },
+  {
+    name: 'JUPITER',
+    series: JUPITER,
+    counts: { longitude: [159, 51, 12, 2], latitude: [56, 16, 5], radius: [98, 31, 5] },
+    checksum: '97c922e18d297fac',
+  },
+  {
+    name: 'SATURN',
+    series: SATURN,
+    counts: { longitude: [310, 79, 19, 6], latitude: [105, 32, 9, 2], radius: [205, 54, 14, 3] },
+    checksum: 'e6d55c1a3d7f477e',
+  },
+  {
+    name: 'URANUS',
+    series: URANUS,
+    counts: { longitude: [298, 57, 9], latitude: [86, 20, 3], radius: [219, 37, 2] },
+    checksum: 'e2d681f28dcd6d95',
+  },
+  {
+    name: 'NEPTUNE',
+    series: NEPTUNE,
+    counts: { longitude: [63, 9, 1], latitude: [23, 7, 1], radius: [47, 3] },
+    checksum: '9d10364a9b25f6ae',
+  },
 ];
 
 const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;

@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { geocentric } from './body';
 import type { Body } from './body';
 import { angularSeparationDeg } from './coords';
-import { bodyEquatorial, bodyTarget, createSampler, fixedJ2000, fixedTarget, sampleTarget, targetEquatorial } from './target';
+import {
+  bodyEquatorial,
+  bodyTarget,
+  createSampler,
+  fixedJ2000,
+  fixedTarget,
+  rememberingSampler,
+  sampleTarget,
+  targetEquatorial,
+} from './target';
 import type { Observer } from './target';
 
 /** A body, its (RA, Dec) at each epoch of a set, and the tolerance it must meet, degrees. */
@@ -330,5 +339,17 @@ describe('targets', () => {
       expect(Math.abs(sampled.hourAngleDeg - direct.hourAngleDeg)).toBeLessThan(0.01 / 3600);
       expect(sampled).not.toEqual(direct);
     }
+  });
+
+  it('a remembering sampler gives the same samples and computes each instant once', () => {
+    const sample = createSampler(bodyTarget('moon'), SITE);
+    const computed: number[] = [];
+    const remembering = rememberingSampler((at) => {
+      computed.push(at);
+      return sample(at);
+    });
+    const instants = [jd, jd + 0.1, jd, jd + 0.2, jd + 0.1];
+    expect(instants.map(remembering)).toEqual(instants.map(sample));
+    expect(computed).toEqual([jd, jd + 0.1, jd + 0.2]);
   });
 });

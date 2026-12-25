@@ -2,14 +2,10 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { StorageStatus } from '../catalog/customObjectStore';
 import type { SaveTextFile } from '../lib/download';
-import { SAVED } from '../lib/settingStorage';
 import { SkyDataError } from '../skyData/skyData';
-import { chooseLanguage, expectNoAxeViolations, renderWithSkyData, setupUser } from '../test/appHarness';
+import { expectNoAxeViolations, renderWithSkyData, setupUser } from '../test/appHarness';
 import { fakeSkyData } from '../test/fakeSkyData';
 import { StorageNotice } from './StorageNotice';
-import type { SettingSaves } from './StorageNotice';
-
-const ALL_SAVED: SettingSaves = { site: SAVED, pointing: SAVED, theme: SAVED, language: SAVED };
 
 const UNREADABLE: StorageStatus = { kind: 'unreadable', problem: { code: 'stored_not_json' }, raw: '[{"id": oops' };
 
@@ -22,9 +18,9 @@ function setup(status: StorageStatus, discard: () => Promise<void> = () => Promi
   const skyData = fakeSkyData({ storageStatus: () => Promise.resolve(current), discardUnreadableObjects });
   const onChanged = vi.fn();
   const saveFile = vi.fn<SaveTextFile>();
-  const view = renderWithSkyData(<StorageNotice saves={ALL_SAVED} revision={0} onChanged={onChanged} saveFile={saveFile} />, skyData);
+  const view = renderWithSkyData(<StorageNotice revision={0} onChanged={onChanged} saveFile={saveFile} />, skyData);
   const rerender = (revision: number) => {
-    view.rerender(<StorageNotice saves={ALL_SAVED} revision={revision} onChanged={onChanged} saveFile={saveFile} />);
+    view.rerender(<StorageNotice revision={revision} onChanged={onChanged} saveFile={saveFile} />);
   };
   return { ...view, rerender, onChanged, saveFile, discardUnreadableObjects, user: setupUser() };
 }
@@ -92,42 +88,23 @@ describe('StorageNotice', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Discard the stored data' }));
     await user.click(screen.getByRole('button', { name: 'Yes, discard' }));
-    expect(await screen.findByText('The stored data was not discarded. The browser refused to change its storage.')).toBeTruthy();
+    expect(
+      await screen.findByText('The stored data was not discarded. The browser refused to change its storage.'),
+    ).toBeTruthy();
     expect(onChanged).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Yes, discard' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Yes, discard' }).getAttribute('aria-disabled')).toBe('false');
   });
 
   it('reports a storage check that failed', async () => {
     renderWithSkyData(
-      <StorageNotice saves={ALL_SAVED} revision={0} onChanged={vi.fn()} />,
-      fakeSkyData({ storageStatus: () => Promise.reject(new SkyDataError('failed', { code: 'unexpected', detail: 'worker crashed' })) }),
+      <StorageNotice revision={0} onChanged={vi.fn()} />,
+      fakeSkyData({
+        storageStatus: () =>
+          Promise.reject(new SkyDataError('failed', { code: 'unexpected', detail: 'worker crashed' })),
+      }),
     );
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not check the browser\u2019s storage for custom objects. Something unexpected went wrong (worker crashed).',
     );
-  });
-
-  describe('about the settings', () => {
-    const FULL = { saved: false, detail: 'no room' } as const;
-    const render = (saves: SettingSaves) =>
-      renderWithSkyData(<StorageNotice saves={saves} revision={0} onChanged={vi.fn()} />, fakeSkyData());
-
-    it('names the ones that were not saved, and gives what the browser said once', async () => {
-      const { container } = render({ ...ALL_SAVED, site: FULL, theme: FULL });
-      expect(screen.getByRole('status').textContent).toBe(
-        'Not saved in this browser: Observing location, Theme' +
-          'What you chose is used until the page is closed.' +
-          'The browser says: no room',
-      );
-      await expectNoAxeViolations(container);
-    });
-
-    it('does so in Dutch, also when the browser gave no reason', () => {
-      chooseLanguage('nl');
-      render({ ...ALL_SAVED, pointing: { saved: false, detail: null }, language: { saved: false, detail: null } });
-      expect(screen.getByRole('status').textContent).toBe(
-        'Niet bewaard in deze browser: Richting van de schotels, TaalWat je hebt gekozen, geldt tot je de pagina sluit.',
-      );
-    });
   });
 });

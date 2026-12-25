@@ -163,7 +163,11 @@
   font-size: var(--fs-label);
 }
 
+/* Laid over the empty dome, just under its centre. */
 .dome__empty {
+  position: absolute;
+  inset: 25% 0 auto;
+  pointer-events: none;
   color: var(--muted);
   font-size: var(--fs-label);
   text-align: center;

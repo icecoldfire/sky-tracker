@@ -11,7 +11,7 @@ describe('the engine worker script', () => {
 
     const skyAt = (lat: number): EngineJob => ({
       kind: 'sky',
-     
+
       objects: [],
       params: { lat, lon: 4.581456, elevation_m: 9, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' },
     });

@@ -57,7 +57,10 @@ describe('LanguageSwitch', () => {
     const { container } = renderUi(<LanguageSwitch />);
     for (const group of ['Language', 'Taal']) {
       const options = within(screen.getByRole('group', { name: group })).getAllByRole('radio');
-      expect(options.map((each) => each.getAttribute('aria-label')).slice(1)).toEqual(['English (EN)', 'Nederlands (NL)']);
+      expect(options.map((each) => each.getAttribute('aria-label')).slice(1)).toEqual([
+        'English (EN)',
+        'Nederlands (NL)',
+      ]);
       expect(options.map((each) => each.closest('label')?.lang)).toEqual(['', 'en', 'nl']);
       await expectNoAxeViolations(container);
       await user.click(option('Nederlands (NL)'));

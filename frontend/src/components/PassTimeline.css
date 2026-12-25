@@ -186,7 +186,13 @@
 
 /* Open-ended passes: a pointed end instead of a square one (shape, not colour). */
 .bar--open-end {
-  clip-path: polygon(0 0, calc(100% - var(--timeline-arrow)) 0, 100% 50%, calc(100% - var(--timeline-arrow)) 100%, 0 100%);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--timeline-arrow)) 0,
+    100% 50%,
+    calc(100% - var(--timeline-arrow)) 100%,
+    0 100%
+  );
 }
 
 .bar--open-start {

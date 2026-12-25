@@ -6,9 +6,17 @@
 // found.
 
 import { HALF_TURN_DEG, norm180, norm360, toDegrees, toRadians } from './angles';
-import { horizontal, hourAngleDeg } from './coords';
+import {
+  AZIMUTH_EAST_DEG,
+  AZIMUTH_NORTH_DEG,
+  AZIMUTH_SOUTH_DEG,
+  AZIMUTH_WEST_DEG,
+  horizontal,
+  hourAngleDeg,
+  ZENITH_ALT_DEG,
+} from './coords';
 import type { OfDate } from './coords';
-import { EXTENDED_SEARCH_DAYS } from './limits';
+import { EXTENDED_SEARCH_DAYS, MOVING_SEARCH_DAYS } from './limits';
 import { midpoint, pairwise, totalCompare } from './numeric';
 import { createSampler } from './target';
 import type { Observer, Sample, SampleAt, Target } from './target';
@@ -18,19 +26,8 @@ import { MINUTES_PER_DAY, SECONDS_PER_DAY, SIDEREAL_DAY_DAYS, SIDEREAL_DEG_PER_D
 export const SCAN_STEP_DAYS = 5 / MINUTES_PER_DAY;
 /** Bisection stops when the bracket is narrower than this, days (0.5 s). */
 const BISECT_TOLERANCE_DAYS = 0.5 / SECONDS_PER_DAY;
-/**
- * Span over which a moving body is classified and its next transit is looked for, days.
- * Two days always contain an upper culmination, even for the Moon (one every 24 h 50 m).
- */
-export const MOVING_SEARCH_DAYS = 2;
-/** Azimuth of a culmination south / north of the zenith. */
-const AZIMUTH_SOUTH_DEG = 180;
-const AZIMUTH_NORTH_DEG = 0;
-/** Azimuths from east through south to west; the rest is the northern half of the sky. */
-const AZIMUTH_EAST_DEG = 90;
-const AZIMUTH_WEST_DEG = 270;
-/** Altitude of the zenith. */
-const ZENITH_ALT_DEG = 90;
+/** The two passages of the meridian: at hour angle 0 and at ±180°. */
+export type CulminationKind = 'upper' | 'lower';
 
 /** Whether a target ever crosses the minimum altitude at this latitude. */
 export type Visibility = 'never' | 'always' | 'rises_and_sets';
@@ -84,7 +81,7 @@ export class NoCulminationFoundError extends Error {
   /** The instant the scan went out from (JD). */
   readonly fromJd: number;
 
-  constructor(fromJd: number, which: 'upper' | 'lower' = 'upper') {
+  constructor(fromJd: number, which: CulminationKind = 'upper') {
     super(`no ${which} culmination within ${MOVING_SEARCH_DAYS} days of JD ${fromJd}`);
     this.name = 'NoCulminationFoundError';
     this.fromJd = fromJd;
@@ -111,9 +108,7 @@ export function lowerCulminationAltitudeDeg(decDeg: number, latDeg: number): num
  * ±`halfArcDeg`.
  */
 export type FixedGeometry =
-  | { readonly kind: 'never' }
-  | { readonly kind: 'always' }
-  | { readonly kind: 'crosses'; readonly halfArcDeg: number };
+  { readonly kind: 'never' } | { readonly kind: 'always' } | { readonly kind: 'crosses'; readonly halfArcDeg: number };
 
 const GEOMETRY_NEVER: FixedGeometry = { kind: 'never' };
 const GEOMETRY_ALWAYS: FixedGeometry = { kind: 'always' };
@@ -183,17 +178,10 @@ function fixedEvents(source: OfDate, observer: Observer, minAltDeg: number, jd: 
 }
 
 /** Passes of a source at fixed coordinates of date above `minAltDeg` within `[t0, t1]`. */
-function fixedPasses(
-  source: OfDate,
-  observer: Observer,
-  minAltDeg: number,
-  t0: number,
-  t1: number,
-): PassInterval[] {
+function fixedPasses(source: OfDate, observer: Observer, minAltDeg: number, t0: number, t1: number): PassInterval[] {
   const lat = observer.latDeg;
   const decDeg = source.position.decDeg;
-  const altitude = (jd: number): number =>
-    horizontal(hourAngleDeg(source, jd, observer.lonDeg), decDeg, lat).altDeg;
+  const altitude = (jd: number): number => horizontal(hourAngleDeg(source, jd, observer.lonDeg), decDeg, lat).altDeg;
   const transitAlt = transitAltitudeDeg(decDeg, lat);
   const { upperAt, lowerAt } = fixedCulminations(decDeg, lat);
   // Rise and set are the unclipped ends of the pass.
@@ -265,14 +253,14 @@ export interface Culmination {
 }
 
 /** A crossing of the minimum altitude found by the scan. */
-export interface Crossing {
+interface Crossing {
   readonly jd: number;
   /** `true` when the target climbs through the minimum altitude. */
   readonly rising: boolean;
 }
 
 /** The position of a target at one instant of a scan. */
-export interface TimedSample {
+interface TimedSample {
   readonly jd: number;
   readonly sample: Sample;
 }
@@ -329,9 +317,9 @@ const MERIDIAN_PASSAGES = [
   { upper: false, shiftDeg: HALF_TURN_DEG },
 ] as const;
 
-/** The samples of a target on the regular grid from `t0` to `t1`. */
-function sampleGrid(sample: SampleAt, t0: number, t1: number): TimedSample[] {
-  return grid(t0, t1).map((jd) => ({ jd, sample: sample(jd) }));
+/** The samples of a target at the given instants. */
+function sampleAll(sample: SampleAt, times: readonly number[]): TimedSample[] {
+  return times.map((jd) => ({ jd, sample: sample(jd) }));
 }
 
 /** The meridian passages between the samples of a grid, in time order. */
@@ -342,8 +330,7 @@ function culminationsOn(gridSamples: readonly TimedSample[], sample: SampleAt): 
       const before = norm180(a.sample.hourAngleDeg + shiftDeg);
       const after = norm180(b.sample.hourAngleDeg + shiftDeg);
       if (before <= 0 && after > 0 && after - before < HALF_TURN_DEG) {
-        const jd =
-          before === 0 ? a.jd : bisect((t) => norm180(sample(t).hourAngleDeg + shiftDeg) > 0, a.jd, b.jd);
+        const jd = before === 0 ? a.jd : bisect((t) => norm180(sample(t).hourAngleDeg + shiftDeg) > 0, a.jd, b.jd);
         culminations.push({ jd, upper });
       }
     }
@@ -351,12 +338,25 @@ function culminationsOn(gridSamples: readonly TimedSample[], sample: SampleAt): 
   return culminations.sort((a, b) => totalCompare(a.jd, b.jd));
 }
 
+/** A window, and how far before and after it culminations are looked for as well, days. */
+export interface CulminationSearch {
+  readonly from: number;
+  readonly to: number;
+  readonly before: number;
+  readonly after: number;
+}
+
 /**
- * The meridian passages of a target from `t0` to `t1`, in time order: the same ones, to the last
- * digit, that {@link scan} finds over that span.
+ * The meridian passages of a target in and around a window, in time order, each of them once. Both
+ * ends of the window are points of the one grid that is scanned, so the passages inside are the
+ * same, to the last digit, as {@link scan} finds over the window alone.
  */
-export function scannedCulminations(sample: SampleAt, t0: number, t1: number): Culmination[] {
-  return culminationsOn(sampleGrid(sample, t0, t1), sample);
+export function scannedCulminations(sample: SampleAt, search: CulminationSearch): Culmination[] {
+  const { from, to, before, after } = search;
+  const start = from - before;
+  const spans = [...pairwise([start, from, to, to + after])];
+  const times = [start, ...spans.flatMap(([t0, t1]) => grid(t0, t1).slice(1))];
+  return culminationsOn(sampleAll(sample, times), sample);
 }
 
 /**
@@ -364,7 +364,7 @@ export function scannedCulminations(sample: SampleAt, t0: number, t1: number): C
  * `sample` evaluates the target's position at a Julian date.
  */
 export function scan(sample: SampleAt, minAltDeg: number, t0: number, t1: number): Scan {
-  const gridSamples = sampleGrid(sample, t0, t1);
+  const gridSamples = sampleAll(sample, grid(t0, t1));
   const culminations = culminationsOn(gridSamples, sample);
 
   // Extremes of altitude lie at the culminations: sampling them guarantees that a short
@@ -385,7 +385,7 @@ export function scan(sample: SampleAt, minAltDeg: number, t0: number, t1: number
     const upA = a.sample.altDeg >= minAltDeg;
     const upB = b.sample.altDeg >= minAltDeg;
     if (upA !== upB) {
-      const jd = bisect((t) => (sample(t).altDeg >= minAltDeg) === upB, a.jd, b.jd);
+      const jd = bisect((t) => sample(t).altDeg >= minAltDeg === upB, a.jd, b.jd);
       crossings.push({ jd, rising: upB });
     }
   }
@@ -462,26 +462,42 @@ export function scannedEvents(sample: SampleAt, minAltDeg: number, jd: number): 
   };
 }
 
+// The searches below take the sampler of a moving body as an argument, so that those of one
+// calculation can share it (see `rememberingSampler`); it must be one of the same target and observer.
+
 /**
  * Events for any target starting at `jd`: analytic for fixed sources, numerical for moving
  * bodies (see {@link scannedEvents}).
  *
  * @throws {NoCulminationFoundError} if the numerical scan misses a culmination of a moving body.
  */
-export function events(target: Target, observer: Observer, minAltDeg: number, jd: number): Events {
+export function events(
+  target: Target,
+  observer: Observer,
+  minAltDeg: number,
+  jd: number,
+  sample: SampleAt = createSampler(target, observer),
+): Events {
   return target.kind === 'fixed'
     ? fixedEvents(target.ofDate, observer, minAltDeg, jd)
-    : scannedEvents(createSampler(target, observer), minAltDeg, jd);
+    : scannedEvents(sample, minAltDeg, jd);
 }
 
 /**
  * All passes of a target above `minAltDeg` within `[t0, t1]`: analytic for fixed sources,
  * numerical for moving bodies.
  */
-export function passes(target: Target, observer: Observer, minAltDeg: number, t0: number, t1: number): PassInterval[] {
+export function passes(
+  target: Target,
+  observer: Observer,
+  minAltDeg: number,
+  t0: number,
+  t1: number,
+  sample: SampleAt = createSampler(target, observer),
+): PassInterval[] {
   return target.kind === 'fixed'
     ? fixedPasses(target.ofDate, observer, minAltDeg, t0, t1)
-    : scannedPasses(createSampler(target, observer), minAltDeg, t0, t1);
+    : scannedPasses(sample, minAltDeg, t0, t1);
 }
 
 /** Passes found by the numerical scan; works for any position function. */

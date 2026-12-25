@@ -34,7 +34,11 @@ describe('SiteEditor', () => {
 
   it('says at each field what is wrong with it and goes to the first', async () => {
     const { user, onSave, container } = renderEditor();
-    for (const [name, text] of [[/^Latitude/, 'north'], [/^Longitude/, '181'], [/^Height/, 'high']] as const) {
+    for (const [name, text] of [
+      [/^Latitude/, 'north'],
+      [/^Longitude/, '181'],
+      [/^Height/, 'high'],
+    ] as const) {
       await user.clear(field(name));
       await user.type(field(name), text);
     }
@@ -47,6 +51,20 @@ describe('SiteEditor', () => {
     expect(errorOf(/^Height/)).toBe('Height above sea level must be a number of metres.');
     expect(document.activeElement).toBe(field(/^Latitude/));
     await expectNoAxeViolations(container);
+  });
+
+  it('announces an error, also at the field that has the focus and also at every new attempt', async () => {
+    const { user } = renderEditor();
+    await user.clear(field(/^Latitude/));
+    await user.type(field(/^Latitude/), '95');
+    await user.keyboard('{Enter}');
+    const first = screen.getByRole('alert');
+    expect(first.textContent).toBe('Latitude must be between \u221290 and 90.');
+    expect(document.activeElement).toBe(field(/^Latitude/));
+    await user.keyboard('{Enter}');
+    // Another element with the same words: an unchanged one is not read out again.
+    expect(screen.getByRole('alert').textContent).toBe(first.textContent);
+    expect(first.isConnected).toBe(false);
   });
 
   it('follows the correction of a field, and saves once all are right', async () => {
@@ -65,10 +83,14 @@ describe('SiteEditor', () => {
 
   it('says whether the browser keeps the location, in Dutch too', () => {
     const { unmount } = renderEditor(false);
-    expect(screen.getByText('The browser did not save this location: it is used until the page is closed.')).toBeTruthy();
+    expect(
+      screen.getByText('The browser did not save this location: it is used until the page is closed.'),
+    ).toBeTruthy();
     unmount();
     chooseLanguage('nl');
     renderEditor(false);
-    expect(screen.getByText('De browser heeft deze locatie niet bewaard: ze geldt tot je de pagina sluit.')).toBeTruthy();
+    expect(
+      screen.getByText('De browser heeft deze locatie niet bewaard: ze geldt tot je de pagina sluit.'),
+    ).toBeTruthy();
   });
 });

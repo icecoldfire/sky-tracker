@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { newCustomObject } from './customObject';
 import type { CustomObject } from './customObject';
-import { browserStorage, createCustomObjectStore, CUSTOM_OBJECTS_KEY, parseStoredObjects, StoreError } from './customObjectStore';
+import {
+  browserStorage,
+  createCustomObjectStore,
+  CUSTOM_OBJECTS_KEY,
+  parseStoredObjects,
+  StoreError,
+} from './customObjectStore';
 import type { ObjectStorage } from './customObjectStore';
 import type { StoredProblem } from '../model/problem';
 
@@ -76,12 +82,16 @@ describe('custom object store on localStorage', () => {
   it('adds several objects together or not at all', () => {
     const store = createCustomObjectStore(localStorage);
     store.add(object('A'));
-    expect(storeErrorOf(() => {
-      store.addAll([object('B'), object('A')]);
-    }).kind).toBe('duplicate');
-    expect(storeErrorOf(() => {
-      store.addAll([object('C'), object('c')]);
-    }).kind).toBe('duplicate');
+    expect(
+      storeErrorOf(() => {
+        store.addAll([object('B'), object('A')]);
+      }).kind,
+    ).toBe('duplicate');
+    expect(
+      storeErrorOf(() => {
+        store.addAll([object('C'), object('c')]);
+      }).kind,
+    ).toBe('duplicate');
     expect(store.list().map((o) => o.name)).toEqual(['A']);
     store.addAll([object('B'), object('C')]);
     expect(store.list().map((o) => o.name)).toEqual(['A', 'B', 'C']);
@@ -103,9 +113,11 @@ describe('custom object store on localStorage', () => {
     otherTab.add(object('B'));
     here.add(object('C'));
     expect(here.list().map((o) => o.name)).toEqual(['A', 'B', 'C']);
-    expect(storeErrorOf(() => {
-      here.add(object('B'));
-    }).kind).toBe('duplicate');
+    expect(
+      storeErrorOf(() => {
+        here.add(object('B'));
+      }).kind,
+    ).toBe('duplicate');
   });
 });
 
@@ -113,11 +125,31 @@ describe('stored text that is not a list of custom objects', () => {
   const unreadable: ReadonlyArray<readonly [string, string, StoredProblem]> = [
     ['not JSON', 'not json', { code: 'stored_not_json' }],
     ['not a list', '{"objects":[]}', { code: 'stored_shape', path: 'objects' }],
-    ['a built-in object', JSON.stringify([{ ...object('X'), source: 'builtin' }]), { code: 'stored_not_custom', id: 'custom-x' }],
-    ['no coordinates', JSON.stringify([{ ...object('X'), ra_deg: null }]), { code: 'stored_no_coordinates', id: 'custom-x' }],
-    ['a wrong field', JSON.stringify([{ ...object('X'), dec_deg: '52' }]), { code: 'stored_shape', path: 'objects[0].dec_deg' }],
-    ['an out-of-range coordinate', JSON.stringify([{ ...object('X'), ra_deg: 400 }]), { code: 'stored_invalid', id: 'custom-x', problem: { code: 'object_ra_range' } }],
-    ['an id that is not the name', JSON.stringify([{ ...object('X'), id: 'cas-a' }]), { code: 'stored_id_mismatch', id: 'cas-a', name: 'X' }],
+    [
+      'a built-in object',
+      JSON.stringify([{ ...object('X'), source: 'builtin' }]),
+      { code: 'stored_not_custom', id: 'custom-x' },
+    ],
+    [
+      'no coordinates',
+      JSON.stringify([{ ...object('X'), ra_deg: null }]),
+      { code: 'stored_no_coordinates', id: 'custom-x' },
+    ],
+    [
+      'a wrong field',
+      JSON.stringify([{ ...object('X'), dec_deg: '52' }]),
+      { code: 'stored_shape', path: 'objects[0].dec_deg' },
+    ],
+    [
+      'an out-of-range coordinate',
+      JSON.stringify([{ ...object('X'), ra_deg: 400 }]),
+      { code: 'stored_invalid', id: 'custom-x', problem: { code: 'object_ra_range' } },
+    ],
+    [
+      'an id that is not the name',
+      JSON.stringify([{ ...object('X'), id: 'cas-a' }]),
+      { code: 'stored_id_mismatch', id: 'cas-a', name: 'X' },
+    ],
     ['the same object twice', JSON.stringify([object('X'), object('X')]), { code: 'stored_twice', id: 'custom-x' }],
   ];
 
@@ -136,9 +168,11 @@ describe('stored text that is not a list of custom objects', () => {
       store.add(object('A'));
     });
     expect(error.kind).toBe('unreadable');
-    expect(storeErrorOf(() => {
-      store.remove('custom-a');
-    }).kind).toBe('unreadable');
+    expect(
+      storeErrorOf(() => {
+        store.remove('custom-a');
+      }).kind,
+    ).toBe('unreadable');
     expect(localStorage.getItem(CUSTOM_OBJECTS_KEY)).toBe('not json');
 
     store.discardUnreadable();
@@ -155,10 +189,13 @@ describe('stored text that is not a list of custom objects', () => {
     expect(store.list()).toEqual([object('A')]);
   });
 
-  it.each(['sun', 'moon', 'planet'] as const)('reads an object stored with the kind "%s" as one of kind "other"', (kind) => {
-    const kept = object('My Source', { kind: 'other' });
-    expect(parseStoredObjects(JSON.stringify([{ ...kept, kind }]))).toEqual({ ok: true, objects: [kept] });
-  });
+  it.each(['sun', 'moon', 'planet'] as const)(
+    'reads an object stored with the kind "%s" as one of kind "other"',
+    (kind) => {
+      const kept = object('My Source', { kind: 'other' });
+      expect(parseStoredObjects(JSON.stringify([{ ...kept, kind }]))).toEqual({ ok: true, objects: [kept] });
+    },
+  );
 
   it('keeps aliases that a stored object carries', () => {
     const withAlias = { ...object('X'), aliases: ['Ex'] };
@@ -174,9 +211,11 @@ describe('storage that cannot be used', () => {
     store.add(object('B'));
     store.remove('custom-a');
     expect(store.list()).toEqual([object('B')]);
-    expect(storeErrorOf(() => {
-      store.add(object('B'));
-    }).kind).toBe('duplicate');
+    expect(
+      storeErrorOf(() => {
+        store.add(object('B'));
+      }).kind,
+    ).toBe('duplicate');
     expect(localStorage.getItem(CUSTOM_OBJECTS_KEY)).toBeNull();
   });
 
@@ -202,9 +241,11 @@ describe('storage that cannot be used', () => {
   it('reports a refused discard', () => {
     localStorage.setItem(CUSTOM_OBJECTS_KEY, 'not json');
     const store = createCustomObjectStore(faultyStorage({ remove: true }));
-    expect(storeErrorOf(() => {
-      store.discardUnreadable();
-    }).kind).toBe('write_failed');
+    expect(
+      storeErrorOf(() => {
+        store.discardUnreadable();
+      }).kind,
+    ).toBe('write_failed');
     expect(store.status().kind).toBe('unreadable');
   });
 });

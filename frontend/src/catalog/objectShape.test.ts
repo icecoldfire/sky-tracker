@@ -20,7 +20,14 @@ function shapeErrorOf(run: () => unknown): ShapeError {
 
 describe('object parsers', () => {
   it('accepts a SkyObject, including nulls', () => {
-    const sun = makeObject({ id: 'sun', ra_deg: null, dec_deg: null, flux_jy_1400: null, source: 'solar_system', kind: 'sun' });
+    const sun = makeObject({
+      id: 'sun',
+      ra_deg: null,
+      dec_deg: null,
+      flux_jy_1400: null,
+      source: 'solar_system',
+      kind: 'sun',
+    });
     expect(parseSkyObject(wire(sun), 'entry')).toEqual(sun);
   });
 
@@ -34,7 +41,9 @@ describe('object parsers', () => {
     expect(shapeErrorOf(() => parseSkyObject(wire({ ...makeObject(), kind: 'comet' }), 'r')).path).toBe('r.kind');
     expect(shapeErrorOf(() => parseSkyObject(wire({ ...makeObject(), source: 'user' }), 'r')).path).toBe('r.source');
     expect(shapeErrorOf(() => parseSkyObject(wire({ ...makeObject(), aliases: 'Cas A' }), 'r')).path).toBe('r.aliases');
-    expect(shapeErrorOf(() => parseSkyObject(wire({ ...makeObject(), aliases: ['ok', 3] }), 'r')).path).toBe('r.aliases[1]');
+    expect(shapeErrorOf(() => parseSkyObject(wire({ ...makeObject(), aliases: ['ok', 3] }), 'r')).path).toBe(
+      'r.aliases[1]',
+    );
     expect(shapeErrorOf(() => parseSkyObject(wire({ id: 'x' }), 'r')).path).toBe('r.name');
     expect(shapeErrorOf(() => parseSkyObject([], 'r')).message).toContain('got an array');
     expect(shapeErrorOf(() => parseSkyObject(null, 'r')).message).toContain('got null');

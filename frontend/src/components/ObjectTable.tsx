@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { EXTENDED_SEARCH_DAYS } from '../astro/limits';
+import { isFixed, MOVING_SEARCH_HOURS } from '../lib/visibility';
 import type { Position } from '../model/types';
 import { useI18n } from '../i18n/context';
 import { DEFAULT_SORT_DIRECTION, nextRiseSetEvent, sortPositions } from '../lib/filter';
@@ -44,13 +45,22 @@ interface RiseSetProps {
   tz: TimeZoneMode;
 }
 
-/** "always up" / "never above N°" come from `visibility` alone; a missing time is a dash. */
+/**
+ * "always up" / "never above N°" come from `visibility` alone, which looks only so far ahead for a
+ * moving body; a missing time is a dash.
+ */
 function RiseSet({ position, minAlt, reference, tz }: RiseSetProps) {
   const { t, format } = useI18n();
-  if (position.visibility === 'always') return t('table.always');
-  if (position.visibility === 'never') return t('table.never', { limit: format.deg(minAlt, 0) });
+  const limit = format.deg(minAlt, 0);
+  const fixed = isFixed(position.object);
+  if (position.visibility === 'always')
+    return fixed ? t('table.always') : t('table.alwaysFor', { hours: MOVING_SEARCH_HOURS });
+  if (position.visibility === 'never') {
+    return fixed ? t('table.never', { limit }) : t('table.neverFor', { limit, hours: MOVING_SEARCH_HOURS });
+  }
   const event = nextRiseSetEvent(position);
-  if (!event) return <NoValue label={t(position.is_up ? 'table.noSet' : 'table.noRise', { count: EXTENDED_SEARCH_DAYS })} />;
+  if (!event)
+    return <NoValue label={t(position.is_up ? 'table.noSet' : 'table.noRise', { count: EXTENDED_SEARCH_DAYS })} />;
   const time = format.clockRelative(event.time, reference, tz);
   return t(event.type === 'set' ? 'table.sets' : 'table.rises', { time });
 }
@@ -66,15 +76,7 @@ interface ObjectTableProps {
   onSelect: (id: string) => void;
 }
 
-export function ObjectTable({
-  positions,
-  timeIso,
-  minAlt,
-  tz,
-  zoneName,
-  selectedId,
-  onSelect,
-}: ObjectTableProps) {
+export function ObjectTable({ positions, timeIso, minAlt, tz, zoneName, selectedId, onSelect }: ObjectTableProps) {
   const { t, format, locale } = useI18n();
   const [sort, setSort] = useState<SortState>(INITIAL_SORT);
   const rows = useMemo(
@@ -97,9 +99,7 @@ export function ObjectTable({
   return (
     <div className="table-scroll">
       <table className="objects">
-        <caption className="visually-hidden">
-          {t('table.caption', { zone: zoneName })}
-        </caption>
+        <caption className="visually-hidden">{t('table.caption', { zone: zoneName })}</caption>
         <thead>
           <tr>
             <th scope="col">{t('table.status')}</th>
@@ -152,9 +152,7 @@ export function ObjectTable({
                     {object.name}
                   </button>
                   {object.aliases.length > 0 && (
-                    <span className="row__aliases">
-                      {object.aliases.slice(0, MAX_ALIASES_SHOWN).join(', ')}
-                    </span>
+                    <span className="row__aliases">{object.aliases.slice(0, MAX_ALIASES_SHOWN).join(', ')}</span>
                   )}
                 </th>
                 <td>
