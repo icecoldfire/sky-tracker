@@ -73,7 +73,7 @@ function renderHeadlines(
       passes={passes}
       beam={beam}
       timeIso={timeIso}
-      windowLabel="24 h"
+      end="Fri 25 Dec 18:00 UTC"
       tz="utc"
       zoneName="UTC"
       onSelect={onSelect}
@@ -87,7 +87,7 @@ const names = (): string[] => screen.getAllByRole('button').map((button) => butt
 describe('BeamHeadlines', () => {
   it('without dish pointing, lists the next transits with time, countdown and altitude', () => {
     renderHeadlines(PASSES, null);
-    expect(screen.getByRole('heading', { name: 'Next transits · next 24 h' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Next transits · until Fri 25 Dec 18:00 UTC' })).toBeTruthy();
     expect(names()).toEqual(['Near Miss', 'In Beam', 'Late In Beam']);
     expect(items()[0]).toBe('Near Miss' + '19:30 UTC' + 'Quasar · in 1h 30m' + 'at 50.8° S');
     // A transit on another day than the one shown says which.
@@ -96,7 +96,7 @@ describe('BeamHeadlines', () => {
 
   it('with dish pointing, lists only what crosses the beam, with the time in the beam first', () => {
     renderHeadlines(PASSES, BEAM);
-    expect(screen.getByRole('heading', { name: 'Through the beam · next 24 h' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Through the beam · until Fri 25 Dec 18:00 UTC' })).toBeTruthy();
     expect(names()).toEqual(['In Beam', 'Late In Beam']);
     const [first] = screen.getAllByRole('listitem');
     const window = first?.querySelector('.in-beam');
@@ -167,25 +167,39 @@ describe('BeamHeadlines', () => {
 
   it('says so, instead of listing anything, when what crosses the beam could not be worked out', () => {
     renderHeadlines(PASSES, null, TEST_NOW_ISO, { standing: 'failed', beamFailed: true });
-    expect(screen.getByRole('heading', { name: 'Through the beam · next 24 h' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Through the beam · until Fri 25 Dec 18:00 UTC' })).toBeTruthy();
     expect(screen.getByText('Could not work out what is in the beam')).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByText(/^Nothing crosses the beam/)).toBeNull();
   });
 
+  it('names the end of the window, up to which the list goes, however late the time shown', () => {
+    for (const timeIso of [TEST_NOW_ISO, '2026-12-25T14:00:00Z']) {
+      const { unmount } = renderHeadlines(PASSES, BEAM, timeIso);
+      expect(screen.getByRole('heading').textContent).toBe('Through the beam · until Fri 25 Dec 18:00 UTC');
+      unmount();
+    }
+    renderHeadlines(PASSES, BEAM, '2026-12-25T14:00:00Z');
+    expect(screen.getByText(/^Nothing crosses the beam from the time shown until Fri 25 Dec 18:00 UTC/)).toBeTruthy();
+  });
+
   it('has its heading, and claims nothing, before there are any passes', () => {
     renderHeadlines(undefined, null, TEST_NOW_ISO, { standing: 'first' });
-    expect(screen.getByRole('heading', { name: 'Next transits · next 24 h' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Next transits · until Fri 25 Dec 18:00 UTC' })).toBeTruthy();
     expect(screen.queryByText(/^No transit/)).toBeNull();
   });
 
   it('says what to try when nothing crosses the beam, and when nothing transits at all', () => {
     const { unmount } = renderHeadlines([pass('miss', 'Near Miss', '2026-12-24T19:30:00Z', 50.8)], beamWith());
-    expect(screen.getByText(/^Nothing crosses the beam in this window\. Try a wider beam/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Nothing crosses the beam from the time shown until Fri 25 Dec 18:00 UTC\. Try a wider beam/),
+    ).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
     unmount();
     renderHeadlines([], null);
-    expect(screen.getByText('No transit above the minimum altitude in this window.')).toBeTruthy();
+    expect(
+      screen.getByText('No transit above the minimum altitude from the time shown until Fri 25 Dec 18:00 UTC.'),
+    ).toBeTruthy();
   });
 
   it('selects an object by name and has no accessibility violations', async () => {

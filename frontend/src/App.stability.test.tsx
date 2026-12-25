@@ -29,6 +29,7 @@ const elements = (): Element[] =>
     part,
     ...part.querySelectorAll('*'),
   ]);
+const controlElements = (): Element[] => [...document.querySelectorAll('.app__controls *, .playback *')];
 const marksOn = () => document.querySelectorAll('.working-mark--on').length;
 const pageStatus = () => document.querySelector('.app > [role="status"]')?.textContent;
 
@@ -63,6 +64,7 @@ const change = {
   scrubber: () => {
     scrubTo(2 * HOUR_MS);
   },
+  pointing: () => fireEvent.click(screen.getByRole('checkbox', { name: 'Apply dish pointing' })),
   place: () => {
     fireEvent.click(controlGroup('Station').getByRole('button', { name: 'Change location' }));
     const form = within(screen.getByRole('form', { name: 'Observing location' }));
@@ -117,6 +119,32 @@ describe('App: while something is worked out', () => {
     expect(
       before.filter((element) => element.matches('section, h2, .answer')).every((element) => element.isConnected),
     ).toBe(true);
+  });
+
+  it.each([
+    // What crosses the beam has to be worked out first; to leave it out needs nothing more.
+    { enabled: false, when: 'once it is worked out' },
+    { enabled: true, when: 'at once' },
+  ])('changes the sections in one step, $when, when the pointing was $enabled and is switched', async ({ enabled }) => {
+    localStorage.setItem(POINTING_KEY, JSON.stringify({ ...SOUTH, enabled }));
+    const { holdEngine } = await renderApp();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const letGo = holdEngine();
+    const before = elements();
+    const controls = controlElements();
+    const heading = () => within(section('headlines')).getByRole('heading').textContent;
+
+    change.pointing();
+    const switched = elements();
+    if (!enabled) expect(switched).toEqual(before);
+    await pass(SLIDER_DEBOUNCE_MS + SLOW_CALCULATION_MS);
+    expect(elements()).toEqual(switched);
+    letGo();
+    await pass(0);
+    if (enabled) expect(elements()).toEqual(switched);
+    expect(heading()).toMatch(enabled ? /^Next transits/ : /^Through the beam/);
+    // The controls have the same elements all the while.
+    expect(controlElements()).toEqual(controls);
   });
 
   it('shows no sign of a calculation that is done before the threshold', async () => {

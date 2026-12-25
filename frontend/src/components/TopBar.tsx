@@ -58,33 +58,39 @@ export function TopBar({
         <h1 className="topbar__wordmark">{t('app.name')}</h1>
 
         <div className="topbar__station" role="group" aria-label={t('topBar.station')}>
-          <p>
-            <span className="topbar__site-name">{site.name}</span>
-            {' \u00b7 '}
+          <div className="topbar__site">
+            {/* Cut off when it is too long for its line; the whole name is in the text all the same. */}
+            <span className="topbar__site-name" title={site.name}>
+              {site.name}
+            </span>
+            <button
+              ref={changeRef}
+              type="button"
+              className="topbar__change"
+              aria-expanded={editingSite}
+              aria-controls={`${id}-site`}
+              onClick={() => {
+                setEditingSite((open) => !open);
+              }}
+            >
+              {t('topBar.change')}
+            </button>
+          </div>
+          <p className="topbar__place">
             <span className="num">{format.latLon(site.lat, site.lon)}</span>
             {/* The instrument stands at the station; elsewhere only the place applies. */}
             {!siteOverridden && (
               <>
-                {' \u00b7 '}
-                {t('topBar.instrument', {
-                  frequency: format.fixed(INSTRUMENT.frequencyMhz, FREQUENCY_DIGITS),
-                  wavelengths: INSTRUMENT.baselineWavelengths,
-                })}
+                <span className="topbar__separator">{' \u00b7 '}</span>
+                <span>
+                  {t('topBar.instrument', {
+                    frequency: format.fixed(INSTRUMENT.frequencyMhz, FREQUENCY_DIGITS),
+                    wavelengths: INSTRUMENT.baselineWavelengths,
+                  })}
+                </span>
               </>
             )}
           </p>
-          <button
-            ref={changeRef}
-            type="button"
-            className="topbar__change"
-            aria-expanded={editingSite}
-            aria-controls={`${id}-site`}
-            onClick={() => {
-              setEditingSite((open) => !open);
-            }}
-          >
-            {t('topBar.change')}
-          </button>
         </div>
 
         <div className="topbar__tools">

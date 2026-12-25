@@ -402,8 +402,11 @@ input[type='range'] {
 }
 
 /* Tables */
+/* The room of the scrollbar is there whether the table is wider than the page or not, which depends
+   on what is in it. With its track transparent it is only seen when there is something to scroll. */
 .table-scroll {
-  overflow-x: auto;
+  overflow-x: scroll;
+  scrollbar-color: var(--edge) transparent;
 }
 
 table {

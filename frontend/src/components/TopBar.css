@@ -19,22 +19,55 @@
   white-space: nowrap;
 }
 
+/* The name on one line, the place on the next (in a narrow bar the instrument on a third): as high
+   for one location as for another. */
 .topbar__station {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
   /* Gives way first, so that the clocks stay on the bar's first line as long as they fit. */
   flex: 1 1 20rem;
   min-width: 0;
+  container-type: inline-size;
   color: var(--muted);
+}
+
+.topbar__site {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.topbar__site-name,
+.topbar__place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topbar__site-name {
   color: var(--ink);
 }
 
+.topbar__place {
+  height: 1lh;
+}
+
+@container (max-width: 36rem) {
+  .topbar__place {
+    height: 2lh;
+  }
+
+  .topbar__place > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar__place > .topbar__separator {
+    display: none;
+  }
+}
+
 .topbar__change {
+  flex: none;
   padding: 0;
   background: none;
   border: 0;

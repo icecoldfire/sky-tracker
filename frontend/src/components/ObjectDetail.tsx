@@ -30,7 +30,6 @@ const TRACK_HOURS = 24;
 const TRACK_STEP_MIN = 10;
 /** Lines of facts about the beam. */
 const BEAM_FACTS = 3;
-const BEAM_FACT_ROW_REM = 1.75;
 const HEADING_ID = 'object-detail-heading';
 
 interface RiseSetLineProps {
@@ -167,7 +166,7 @@ function BeamStatus({ position, standing, pointing, latDeg, onPointingChange, ti
       {pointing.enabled ? (
         <Answer
           standing={standing}
-          skeleton={<RowsSkeleton rows={BEAM_FACTS} rowRem={BEAM_FACT_ROW_REM} />}
+          skeleton={<RowsSkeleton rows={BEAM_FACTS} />}
           failure={<p className="field__help">{t('status.beam.failed')}</p>}
         >
           {position.beam ? <BeamFacts culmination={position.beam.culmination} timeIso={timeIso} tz={tz} /> : undefined}

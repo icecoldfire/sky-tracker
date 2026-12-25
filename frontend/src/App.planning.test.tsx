@@ -106,7 +106,7 @@ describe('App: planning ahead', () => {
     await user.click(screen.getByRole('radio', { name: '72 h' }));
     await screen.findByText('Thu 24 Dec 2026 19:00 to Sun 27 Dec 2026 19:00 CET');
     expect(jobParams(jobs(), 'passes').at(-1)).toMatchObject({ hours: 72 });
-    expect(headlines().getByRole('heading').textContent).toBe('Next transits · next 72 h');
+    expect(headlines().getByRole('heading').textContent).toBe('Next transits · until Sun 27 Dec 19:00 CET');
   });
 });
 
@@ -164,7 +164,7 @@ describe('App: dish pointing', () => {
   it('is off at first: next transits as the headline, no beam columns, nothing stored', async () => {
     await renderApp();
     expect(screen.getByRole('checkbox', { name: 'Apply dish pointing' })).toHaveProperty('checked', false);
-    expect(headlines().getByRole('heading').textContent).toBe('Next transits · next 24 h');
+    expect(headlines().getByRole('heading').textContent).toBe('Next transits · until Fri 25 Dec 19:00 CET');
     expect(headlines().getAllByRole('listitem')).toHaveLength(5);
     expect(headlines().getByText(/^and \d+ more in the/)).toBeTruthy();
     expect(within(await schedule()).queryByRole('columnheader', { name: 'In beam' })).toBeNull();
@@ -182,7 +182,7 @@ describe('App: dish pointing', () => {
     expect(screen.getByTestId('pointing-declination').textContent).toBe('+21.2°');
     expect(screen.getByTestId('dome-beam')).toBeTruthy();
     // The heading comes with the list it is about.
-    await headlines().findByRole('heading', { name: 'Through the beam · next 24 h' });
+    await headlines().findByRole('heading', { name: 'Through the beam · until Fri 25 Dec 19:00 CET' });
 
     const [crossing, total] = beamCount();
     // The transits above the minimum altitude, and what crosses the beam below it or over an edge of the window.
@@ -193,7 +193,7 @@ describe('App: dish pointing', () => {
     expect(inBeam).toHaveLength(crossing);
     // The summary counts objects, the schedule their crossings.
     expect(screen.getByTestId('sky-summary').textContent).toMatch(
-      new RegExp(`^\\d+ of 49 above 20° · ${new Set(inBeam).size} objects in the beam within 24 h$`),
+      new RegExp(`^\\d+ of 49 above 20° · ${new Set(inBeam).size} objects in the beam in the 24 h window$`),
     );
     expect(within(await schedule()).getByRole('columnheader', { name: 'Offset' })).toBeTruthy();
     expect(within(await schedule()).getByRole('columnheader', { name: 'In beam' })).toBeTruthy();
@@ -225,7 +225,7 @@ describe('App: dish pointing', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Show all transits' }));
     expect(await scheduleNames()).toHaveLength(total);
     // The headline keeps to the beam.
-    expect(headlines().getByRole('heading').textContent).toBe('Through the beam · next 24 h');
+    expect(headlines().getByRole('heading').textContent).toBe('Through the beam · until Fri 25 Dec 19:00 CET');
   });
 
   it('starts from the saved pointing on the next page load', async () => {
@@ -265,8 +265,12 @@ describe('App: dish pointing', () => {
     expect(
       screen.getByText(/^Nothing crosses the beam in this window\. Try a longer window or a wider beam/),
     ).toBeTruthy();
-    expect(headlines().getByText(/^Nothing crosses the beam in this window\. Try a wider beam/)).toBeTruthy();
-    expect(screen.getByTestId('sky-summary').textContent).toMatch(/ · 0 objects in the beam within 24 h$/);
+    expect(
+      headlines().getByText(
+        /^Nothing crosses the beam from the time shown until Fri 25 Dec 19:00 CET\. Try a wider beam/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId('sky-summary').textContent).toMatch(/ · 0 objects in the beam in the 24 h window$/);
   });
 
   it('points the dishes at a source from its detail panel', async () => {

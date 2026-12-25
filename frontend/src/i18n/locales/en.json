@@ -73,6 +73,7 @@
     "beamWidth": "Beam width (HPBW)",
     "declination": "Pointing at declination <value>{declination}</value>",
     "help": "Elevation {minElevation}–{maxElevation}° in steps of {step}°; beam width {minWidth}–{maxWidth}°. For a dish of diameter D at {wavelengthCm} cm the beam is about {factor}° × {wavelength} m / D ({diameter} m → {exampleWidth}).",
+    "fields": "Where the dishes point",
     "off": "Off: every transit is listed. Switch on to see what drifts through the beam of the fixed dishes.",
     "summary": {
       "south": "dishes at {elevation} south (declination {declination}), beam {width}",
@@ -100,8 +101,8 @@
     "stationTitle": "Sky over Urania interferometer",
     "above": "<up>{up}</up> of {total} above {limit}",
     "crossBeam": {
-      "one": "<beam>{count}</beam> object in the beam within {window}",
-      "other": "<beam>{count}</beam> objects in the beam within {window}"
+      "one": "<beam>{count}</beam> object in the beam in the {window} window",
+      "other": "<beam>{count}</beam> objects in the beam in the {window} window"
     }
   },
   "dome": {
@@ -167,16 +168,16 @@
       "lower": "{offset} lower",
       "across_zenith": "{offset} across the zenith"
     },
-    "headline": "Through the beam · next {window}",
-    "empty": "Nothing crosses the beam in this window. Try a wider beam, another dish elevation or a longer window.",
+    "headline": "Through the beam · <until>until {end}</until>",
+    "empty": "Nothing crosses the beam from the time shown until {end}. Try a wider beam, another dish elevation or a longer window.",
     "transit": "{kind} · transit <num>{time}</num> at <num>{altitude}</num>",
     "lowerCulmination": "{kind} · lower culmination <num>{time}</num> at <num>{altitude}</num>",
     "offCentre": "off centre: {offset}",
     "offCentreDuration": "off centre: {offset} · {duration}"
   },
   "transits": {
-    "headline": "Next transits · next {window}",
-    "empty": "No transit above the minimum altitude in this window.",
+    "headline": "Next transits · <until>until {end}</until>",
+    "empty": "No transit above the minimum altitude from the time shown until {end}.",
     "upcoming": "{kind} · in {duration}",
     "altitude": "at {altitude} {direction}",
     "more": {

@@ -81,7 +81,6 @@ describe('the sky service against its frozen expected outputs', () => {
     }
     expect(crossings.filter((row) => row.isSouthern && row.culmination === 'upper').length).toBeGreaterThan(0);
     expect(crossings.filter((row) => row.isSouthern && row.culmination === 'lower').length).toBeGreaterThan(0);
-    expect(new Set(rows.map((row) => row.reaches_min_alt))).toEqual(new Set([true, false]));
   });
 
   it.each(cases.map((reference) => [reference.file, reference] as const))(
@@ -128,7 +127,6 @@ describe('compareResults', () => {
     expect(mismatchesOf({ ...reference, lst_hours: 18.50744 })).toHaveLength(1);
     expect(mismatchesOf(withPosition({ next_rise: '2026-12-24T13:00:00Z' }))).toHaveLength(1);
     expect(mismatchesOf(withPosition({ is_up: false }))).toHaveLength(1);
-    expect(mismatchesOf(withPosition({ reaches_min_alt: true }))).toHaveLength(1);
     expect(mismatchesOf(withPosition({ object: { id: 'a', ra_deg: 10.0001 } }))).toHaveLength(1);
     expect(mismatchesOf(withPosition({ extra: 1 }))).toHaveLength(1);
     expect(mismatchesOf({ ...reference, positions: [] })).toHaveLength(1);

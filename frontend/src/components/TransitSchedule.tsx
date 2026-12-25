@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 import type { Pass } from '../model/types';
 import { useI18n } from '../i18n/context';
 import type { Formatter } from '../i18n/formatter';
@@ -11,11 +12,13 @@ import { dayKey, formatClock } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
 import { buildTransitSchedule } from '../lib/timeline';
 import type { ScheduleEntry } from '../lib/timeline';
+import { BLANK } from './Answer';
 import { BeamInterval, BeamNotes } from './BeamCells';
 import './TransitSchedule.css';
 
 const BASE_COLUMNS = 5;
 const BEAM_COLUMNS = 2;
+const columnsWith = (beam: WindowBeam | null): number => BASE_COLUMNS + (beam ? BEAM_COLUMNS : 0);
 
 interface Row {
   entry: ScheduleEntry;
@@ -56,18 +59,153 @@ function isPast({ entry, inBeam }: Row, nowMs: number): boolean {
   return Date.parse(entry.transit.time) < nowMs;
 }
 
-interface TransitScheduleProps {
-  passes: readonly Pass[];
+/** What the sheet is about: named above the list, also on paper. */
+interface FrameProps {
   /** Window the passes were computed for (ISO), named in the heading of the printed sheet. */
   from: string;
   to: string;
-  nowMs: number;
   minAlt: number;
   tz: TimeZoneMode;
   zoneName: string;
   siteLabel: string;
   /** Dish pointing when it is on: adds the beam columns and, unless `showAll`, filters on it. */
   beam: WindowBeam | null;
+}
+
+function Frame({ from, to, minAlt, tz, zoneName, siteLabel, beam, children }: FrameProps & { children: ReactNode }) {
+  const i18n = useI18n();
+  const { t, format } = i18n;
+  const context = {
+    site: siteLabel,
+    from: format.fullDateTime(from, tz),
+    to: format.fullDateTime(to, tz),
+    zone: zoneName,
+    limit: format.deg(minAlt, 0),
+  };
+  return (
+    <div className="schedule printable">
+      <div className="schedule__head">
+        <p className="schedule__context">
+          {beam
+            ? t('schedule.contextBeam', { ...context, beam: beamSummary(beam, i18n) })
+            : t('schedule.context', context)}
+        </p>
+        <button
+          type="button"
+          className="btn btn--quiet no-print"
+          onClick={() => {
+            window.print();
+          }}
+        >
+          {t('schedule.print')}
+        </button>
+      </div>
+
+      {children}
+    </div>
+  );
+}
+
+interface BeamLineProps {
+  /** How many of the culminations cross the beam. */
+  crossing: number;
+  total: number;
+  showAll: boolean;
+  onShowAllChange?: (showAll: boolean) => void;
+}
+
+function BeamLine({ crossing, total, showAll, onShowAllChange }: BeamLineProps) {
+  const { t } = useI18n();
+  return (
+    <div className="schedule__beam no-print">
+      <p className="num" role="status">
+        {t('schedule.crossBeam', { crossing, count: total })}
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={showAll}
+          onChange={(e) => {
+            onShowAllChange?.(e.target.checked);
+          }}
+        />
+        <span>{t('schedule.showAll')}</span>
+      </label>
+    </div>
+  );
+}
+
+function ColumnHeads({ zoneName, beam }: { zoneName: string; beam: boolean }) {
+  const { t } = useI18n();
+  return (
+    <thead>
+      <tr>
+        <th scope="col">{t('schedule.transit', { zone: zoneName })}</th>
+        <th scope="col">{t('schedule.object')}</th>
+        <th scope="col" className="is-num">
+          {t('schedule.transitAltitude')}
+        </th>
+        <th scope="col">{t('schedule.direction')}</th>
+        <th scope="col">{t('schedule.aboveLimit')}</th>
+        {beam && (
+          <>
+            <th scope="col" className="is-num">
+              {t('schedule.offset')}
+            </th>
+            <th scope="col">{t('schedule.inBeam')}</th>
+          </>
+        )}
+      </tr>
+    </thead>
+  );
+}
+
+interface TransitScheduleSkeletonProps extends FrameProps {
+  /** Rows on each day of the window. */
+  rowsPerDay: readonly number[];
+  showAll: boolean;
+}
+
+/** The sheet without the transits: what it is about, and empty rows under the headings of its columns. */
+export function TransitScheduleSkeleton({ rowsPerDay, showAll, ...frame }: TransitScheduleSkeletonProps) {
+  const { beam, zoneName } = frame;
+  return (
+    <div inert aria-hidden="true">
+      <Frame {...frame}>
+        {beam && (
+          <div className="schedule__uncounted">
+            <BeamLine crossing={0} total={0} showAll={showAll} />
+          </div>
+        )}
+        <div className="table-scroll">
+          <table className="schedule__table">
+            <ColumnHeads zoneName={zoneName} beam={beam !== null} />
+            {rowsPerDay.map((rows, day) => (
+              <tbody key={day}>
+                <tr className="schedule__day">
+                  <th colSpan={columnsWith(beam)}>{BLANK}</th>
+                </tr>
+                {Array.from({ length: rows }, (_, row) => (
+                  <tr key={row}>
+                    <td className="num is-key">{BLANK}</td>
+                    <th>
+                      <span className="row__name">{BLANK}</span>
+                    </th>
+                    <td colSpan={columnsWith(beam) - 2} />
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      </Frame>
+    </div>
+  );
+}
+
+interface TransitScheduleProps extends FrameProps {
+  passes: readonly Pass[];
+  nowMs: number;
   /** With a beam: also list transits that miss it. */
   showAll: boolean;
   onShowAllChange: (showAll: boolean) => void;
@@ -115,50 +253,9 @@ export function TransitSchedule({
     return <p className="empty">{t('schedule.empty')}</p>;
   }
 
-  const context = {
-    site: siteLabel,
-    from: format.fullDateTime(from, tz),
-    to: format.fullDateTime(to, tz),
-    zone: zoneName,
-    limit: format.deg(minAlt, 0),
-  };
-  const columns = BASE_COLUMNS + (beam ? BEAM_COLUMNS : 0);
   return (
-    <div className="schedule printable">
-      <div className="schedule__head">
-        <p className="schedule__context">
-          {beam
-            ? t('schedule.contextBeam', { ...context, beam: beamSummary(beam, i18n) })
-            : t('schedule.context', context)}
-        </p>
-        <button
-          type="button"
-          className="btn btn--quiet no-print"
-          onClick={() => {
-            window.print();
-          }}
-        >
-          {t('schedule.print')}
-        </button>
-      </div>
-
-      {beam && (
-        <div className="schedule__beam no-print">
-          <p className="num" role="status">
-            {t('schedule.crossBeam', { crossing: inBeam, count: total })}
-          </p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={showAll}
-              onChange={(e) => {
-                onShowAllChange(e.target.checked);
-              }}
-            />
-            <span>{t('schedule.showAll')}</span>
-          </label>
-        </div>
-      )}
+    <Frame {...{ from, to, minAlt, tz, zoneName, siteLabel, beam }}>
+      {beam && <BeamLine crossing={inBeam} total={total} showAll={showAll} onShowAllChange={onShowAllChange} />}
 
       {groups.length === 0 ? (
         <p className="empty">{t('schedule.emptyBeam')}</p>
@@ -166,29 +263,11 @@ export function TransitSchedule({
         <div className="table-scroll">
           <table className="schedule__table">
             <caption className="visually-hidden">{t('schedule.caption', { zone: zoneName })}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('schedule.transit', { zone: zoneName })}</th>
-                <th scope="col">{t('schedule.object')}</th>
-                <th scope="col" className="is-num">
-                  {t('schedule.transitAltitude')}
-                </th>
-                <th scope="col">{t('schedule.direction')}</th>
-                <th scope="col">{t('schedule.aboveLimit')}</th>
-                {beam && (
-                  <>
-                    <th scope="col" className="is-num">
-                      {t('schedule.offset')}
-                    </th>
-                    <th scope="col">{t('schedule.inBeam')}</th>
-                  </>
-                )}
-              </tr>
-            </thead>
+            <ColumnHeads zoneName={zoneName} beam={beam !== null} />
             {groups.map((group) => (
               <tbody key={group.key}>
                 <tr className="schedule__day">
-                  <th scope="rowgroup" colSpan={columns}>
+                  <th scope="rowgroup" colSpan={columnsWith(beam)}>
                     {group.label}
                   </th>
                 </tr>
@@ -246,6 +325,6 @@ export function TransitSchedule({
           </table>
         </div>
       )}
-    </div>
+    </Frame>
   );
 }

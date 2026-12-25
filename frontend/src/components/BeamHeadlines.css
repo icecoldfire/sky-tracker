@@ -2,16 +2,29 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .headlines > .label {
   margin-bottom: var(--sp-3);
 }
 
-/* Room for five entries and the line under them: the list gets shorter as time goes by, and what
+/* It breaks before the date only, and in a narrow column there is always room for that line. */
+.headlines__until {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container (max-width: 34rem) {
+  .headlines > .label {
+    min-height: 2lh;
+  }
+}
+
+/* Room for five entries, some with a note, and the line under them: the list gets shorter as time goes by, and what
    follows stays put. */
 .headlines__body {
-  min-height: 32rem;
+  min-height: 37rem;
 }
 
 /* One entry: name and time on the first line, the particulars underneath. */
@@ -70,7 +83,7 @@
 
 @media (max-width: 26rem) {
   .headlines__body {
-    min-height: 41rem;
+    min-height: 43rem;
   }
 
   .headlines__item {

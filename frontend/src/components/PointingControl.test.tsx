@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_POINTING } from '../lib/pointingStorage';
@@ -30,10 +30,16 @@ function renderControl(initial: PointingSettings, latDeg: number = STATION_LAT) 
 }
 
 describe('PointingControl', () => {
-  it('is off by default and then shows no pointing fields', () => {
+  it('is off by default and then shows what applying it would apply, not to be changed yet', () => {
     renderControl(DEFAULT_POINTING);
     expect(screen.getByRole('checkbox', { name: 'Apply dish pointing' })).toHaveProperty('checked', false);
-    expect(screen.queryByRole('textbox', { name: 'Elevation' })).toBeNull();
+    const elevation = screen.getByRole('textbox', { name: 'Elevation' });
+    expect(elevation).toHaveProperty('value', '60.0');
+    expect(within(screen.getByRole('group', { name: 'Where the dishes point' })).getAllByRole('textbox')).toHaveLength(
+      2,
+    );
+    for (const field of [elevation, screen.getByRole('slider'), ...screen.getAllByRole('radio')])
+      expect(field.matches(':disabled')).toBe(true);
     expect(screen.getByText(/^Off: every transit is listed/)).toBeTruthy();
   });
 

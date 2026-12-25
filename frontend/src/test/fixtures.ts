@@ -78,7 +78,6 @@ export function makeWindowCulmination(
     crossing: makeCrossing('2026-12-24T20:40:20Z', '2026-12-24T21:19:40Z'),
     starts_before_window: false,
     ends_after_window: false,
-    reaches_min_alt: true,
     ...overrides,
   };
 }

@@ -73,3 +73,7 @@ th[aria-sort='descending'] .sort {
 .status--down::before {
   border-style: dashed;
 }
+
+.kind--blank {
+  visibility: hidden;
+}

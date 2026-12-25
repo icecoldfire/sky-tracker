@@ -37,17 +37,25 @@ function renderTopBar(site: SiteOverride = STATION, overridden = false, tz: Time
 const station = () => within(screen.getByRole('group', { name: 'Station' }));
 
 describe('TopBar', () => {
-  it('names the app and summarises the station on one line', () => {
+  it('names the app and summarises the station', () => {
     renderTopBar();
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Tracker' })).toBeTruthy();
-    expect(station().getByText('Urania interferometer').parentElement?.textContent).toBe(
-      'Urania interferometer · 51.190° N, 4.581° E · 1420.4 MHz · baseline 149 wavelengths east–west',
+    expect(station().getByText('Urania interferometer')).toBeTruthy();
+    expect(station().getByRole('paragraph').textContent).toBe(
+      '51.190° N, 4.581° E · 1420.4 MHz · baseline 149 wavelengths east–west',
     );
   });
 
   it('leaves the instrument out for a location of the user', () => {
     renderTopBar(GARDEN, true);
-    expect(station().getByText('Back garden').parentElement?.textContent).toBe('Back garden · 50.850° N, 4.350° E');
+    expect(station().getByText('Back garden')).toBeTruthy();
+    expect(station().getByRole('paragraph').textContent).toBe('50.850° N, 4.350° E');
+  });
+
+  it('has the whole of a name that is too long for its line, in the text and on hover', () => {
+    const name = 'The far end of the back garden, behind the second greenhouse and the old shed';
+    renderTopBar({ ...GARDEN, name }, true);
+    expect(station().getByText(name).getAttribute('title')).toBe(name);
   });
 
   it('shows sidereal time for the longitude of the site and the time of day, to the second', () => {

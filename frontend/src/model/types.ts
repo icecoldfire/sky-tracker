@@ -138,13 +138,6 @@ export interface WindowCulmination extends BeamCulmination {
   starts_before_window: boolean;
   /** The crossing goes on after the window. */
   ends_after_window: boolean;
-  /**
-   * The object is at or above min_alt at some moment of the window: it has at least one pass in
-   * `PassesResult.passes` of the same answer. It is about the window alone, so it is false for a
-   * source that reaches min_alt every day, but not during a window shorter than that; and also when
-   * a crossing under way in the window culminates above min_alt outside it.
-   */
-  reaches_min_alt: boolean;
 }
 
 /** One continuous stretch above min_alt, clipped to the window. */

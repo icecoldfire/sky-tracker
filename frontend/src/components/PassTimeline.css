@@ -290,6 +290,10 @@
   gap: var(--sp-2);
 }
 
+.timeline__legend-item--away {
+  visibility: hidden;
+}
+
 .bar--sample {
   position: relative;
   top: 0;

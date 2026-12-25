@@ -16,7 +16,7 @@
 
 /* Room for a full list and the key under it, so that what follows stays put when it gets shorter. */
 .next-transits__body {
-  min-height: 27.5rem;
+  min-height: 30rem;
 }
 
 .next-transits__table td,

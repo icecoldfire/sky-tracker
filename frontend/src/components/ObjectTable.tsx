@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/context';
 import { DEFAULT_SORT_DIRECTION, nextRiseSetEvent, sortPositions } from '../lib/filter';
 import type { SortKey, SortState } from '../lib/filter';
 import type { TimeZoneMode } from '../lib/format';
+import { BLANK } from './Answer';
 import { KindIcon } from './KindGlyph';
 import { NoValue } from './NoValue';
 import './ObjectTable.css';
@@ -65,6 +66,90 @@ function RiseSet({ position, minAlt, reference, tz }: RiseSetProps) {
   return t(event.type === 'set' ? 'table.sets' : 'table.rises', { time });
 }
 
+interface HeadProps {
+  sort: SortState;
+  onToggle: (key: SortKey) => void;
+}
+
+function Head({ sort, onToggle }: HeadProps) {
+  const { t } = useI18n();
+  return (
+    <thead>
+      <tr>
+        <th scope="col">{t('table.status')}</th>
+        {COLUMNS.map((col) => {
+          const active = sort.key === col.key;
+          return (
+            <th
+              key={col.key}
+              scope="col"
+              className={col.numeric ? 'is-num' : undefined}
+              aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+            >
+              <button
+                type="button"
+                className="sort"
+                title={t(`table.columns.${col.key}.hint`)}
+                onClick={() => {
+                  onToggle(col.key);
+                }}
+              >
+                <span>{t(`table.columns.${col.key}.text`)}</span>
+                <span className="sort__arrow" aria-hidden="true">
+                  {active ? ARROW[sort.direction] : ARROW.none}
+                </span>
+              </button>
+            </th>
+          );
+        })}
+      </tr>
+    </thead>
+  );
+}
+
+/** Any kind will do: its sign only holds its room. */
+const BLANK_KIND = 'radio_galaxy';
+const nothing = (): void => undefined;
+
+interface ObjectTableSkeletonProps {
+  rows: number;
+  /** How many of them have a second line, with the aliases. */
+  aliased: number;
+}
+
+/** The table without the objects: its headings, which do nothing yet, over empty rows. */
+export function ObjectTableSkeleton({ rows, aliased }: ObjectTableSkeletonProps) {
+  return (
+    <div className="table-scroll" inert aria-hidden="true">
+      <table className="objects">
+        <Head sort={INITIAL_SORT} onToggle={nothing} />
+        <tbody>
+          {Array.from({ length: rows }, (_, row) => (
+            <tr key={row} className="row">
+              <td>
+                <span className="status">{BLANK}</span>
+              </td>
+              <th>
+                <span className="row__name">{BLANK}</span>
+                {row < aliased && <span className="row__aliases">{BLANK}</span>}
+              </th>
+              <td>
+                <span className="kind kind--blank">
+                  <KindIcon kind={BLANK_KIND} />
+                  <span>{BLANK}</span>
+                </span>
+              </td>
+              <td className="num" colSpan={COLUMNS.length - 2}>
+                {BLANK}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 interface ObjectTableProps {
   positions: readonly Position[];
   /** Instant of the positions (ISO). */
@@ -100,36 +185,7 @@ export function ObjectTable({ positions, timeIso, minAlt, tz, zoneName, selected
     <div className="table-scroll">
       <table className="objects">
         <caption className="visually-hidden">{t('table.caption', { zone: zoneName })}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('table.status')}</th>
-            {COLUMNS.map((col) => {
-              const active = sort.key === col.key;
-              return (
-                <th
-                  key={col.key}
-                  scope="col"
-                  className={col.numeric ? 'is-num' : undefined}
-                  aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
-                >
-                  <button
-                    type="button"
-                    className="sort"
-                    title={t(`table.columns.${col.key}.hint`)}
-                    onClick={() => {
-                      toggleSort(col.key);
-                    }}
-                  >
-                    <span>{t(`table.columns.${col.key}.text`)}</span>
-                    <span className="sort__arrow" aria-hidden="true">
-                      {active ? ARROW[sort.direction] : ARROW.none}
-                    </span>
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
+        <Head sort={sort} onToggle={toggleSort} />
         <tbody>
           {rows.map((p) => {
             const { object } = p;

@@ -188,6 +188,10 @@
   gap: var(--sp-2);
 }
 
+.dome__legend-item--away {
+  visibility: hidden;
+}
+
 .dome__legend-beam {
   width: 0.75rem;
   height: 0.75rem;

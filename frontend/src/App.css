@@ -69,9 +69,23 @@
   flex: 1 0 100%;
 }
 
+/* As high for one location as for another: a name that is too long is cut off. */
 .app__sky-title {
+  display: flex;
+  align-items: baseline;
+  max-width: 100%;
   font-size: var(--fs-xl);
   font-weight: var(--weight-medium);
+}
+
+.app__sky-title > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app__sky-title > .working-mark {
+  flex: none;
 }
 
 .app__sky-summary {
@@ -80,6 +94,14 @@
 }
 
 @media (max-width: 40rem) {
+  .app__sky-title > span:first-child {
+    display: -webkit-box;
+    min-height: 2lh;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
   .app__sky-summary {
     min-height: 2lh;
   }

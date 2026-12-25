@@ -272,9 +272,9 @@ describe('PassTimeline', () => {
       expect(row('3C 390.3').getAllByTestId('beam-interval')).toHaveLength(2);
     });
 
-    it('has no legend entry for the beam while pointing is off', () => {
+    it('hides the legend entry for the beam, but keeps its room, while pointing is off', () => {
       renderTimeline([ordinary]);
-      expect(screen.queryByText(LEGEND)).toBeNull();
+      expect(getComputedStyle(screen.getByText(LEGEND)).visibility).toBe('hidden');
     });
   });
 });

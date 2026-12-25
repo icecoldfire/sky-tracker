@@ -487,12 +487,11 @@ export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, sele
           <KindIcon kind={LEGEND_SAMPLE_KIND} filled={false} />
           {t('dome.legendOutlined')}
         </li>
-        {beam && (
-          <li>
-            <span className="dome__legend-beam" aria-hidden="true" />
-            {t('dome.legendBeam', { width: format.deg(beam.beamWidthDeg) })}
-          </li>
-        )}
+        {/* Its room is there while the pointing is off as well. */}
+        <li className={beam ? undefined : 'dome__legend-item--away'}>
+          <span className="dome__legend-beam" aria-hidden="true" />
+          {t('dome.legendBeam', { width: format.deg(beam?.beamWidthDeg ?? 0) })}
+        </li>
       </ul>
     </div>
   );

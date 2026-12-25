@@ -58,10 +58,10 @@ describe('rich', () => {
   it('chooses plural forms too', () => {
     const marks = { beam: (text: string) => <b>{text}</b> };
     expect(shown(en.rich('sky.crossBeam', { count: 1, window: '24 h' }, marks))).toBe(
-      '<p><b>1</b> object in the beam within 24 h</p>',
+      '<p><b>1</b> object in the beam in the 24 h window</p>',
     );
     expect(shown(nl.rich('sky.crossBeam', { count: 3, window: '24 u' }, marks))).toBe(
-      '<p><b>3</b> objecten in de bundel binnen 24 u</p>',
+      '<p><b>3</b> objecten in de bundel in het tijdvenster van 24 u</p>',
     );
   });
 

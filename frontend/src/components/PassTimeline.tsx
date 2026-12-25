@@ -165,6 +165,73 @@ function trackOf(
   };
 }
 
+interface TimelineFootProps {
+  /** The dish pointing is on. */
+  beam: boolean;
+  cursor: boolean;
+  canScrub: boolean;
+}
+
+/** What stands under the rows: the line for the details of a row, and the key to the signs. */
+function TimelineFoot({ beam, cursor, canScrub }: TimelineFootProps) {
+  const { t } = useI18n();
+  return (
+    <>
+      <p className="timeline__detail-hint" aria-hidden="true">
+        {t('timeline.hint')}
+      </p>
+
+      <p className="timeline__legend">
+        <span className="timeline__legend-item">
+          <span className="bar bar--sample" aria-hidden="true">
+            <span className="transit-tick transit-tick--sample" />
+          </span>
+          {t('timeline.legendBar')}
+        </span>
+        <span className="timeline__legend-item">
+          <span className="bar bar--sample bar--open-end" aria-hidden="true" />
+          {t('timeline.legendOpen')}
+        </span>
+        {cursor && (
+          <span className="timeline__legend-item">
+            <span className="timeline__cursor timeline__cursor--sample" aria-hidden="true" />
+            {t(canScrub ? 'timeline.legendCursorDrag' : 'timeline.legendCursor')}
+          </span>
+        )}
+        {/* Its room is there while the pointing is off as well. */}
+        <span className={`timeline__legend-item${beam ? '' : ' timeline__legend-item--away'}`}>
+          <span className="bar bar--sample" aria-hidden="true">
+            <span className="beam-span beam-span--sample" />
+          </span>
+          {t('timeline.legendBeam')}
+        </span>
+      </p>
+    </>
+  );
+}
+
+/** The timeline without anything on it, with its axis, `rows` empty rows and its key. */
+export function PassTimelineSkeleton({ rows, beam }: { rows: number; beam: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className="timeline" aria-hidden="true">
+      <div className="timeline__axis">
+        <span className="timeline__corner">{t('timeline.object')}</span>
+        <div className="timeline__scale" />
+      </div>
+      <ul className="timeline__rows">
+        {Array.from({ length: rows }, (_, row) => (
+          <li key={row} className="timeline__row">
+            <span />
+            <div className="timeline__track" />
+          </li>
+        ))}
+      </ul>
+      <TimelineFoot beam={beam} cursor canScrub />
+    </div>
+  );
+}
+
 /** The primary (usually left) mouse button, as a bit of `PointerEvent.buttons`. */
 const PRIMARY_BUTTON = 1;
 
@@ -352,36 +419,7 @@ export function PassTimeline({
         })}
       </ul>
 
-      <p className="timeline__detail-hint" aria-hidden="true">
-        {t('timeline.hint')}
-      </p>
-
-      <p className="timeline__legend">
-        <span className="timeline__legend-item">
-          <span className="bar bar--sample" aria-hidden="true">
-            <span className="transit-tick transit-tick--sample" />
-          </span>
-          {t('timeline.legendBar')}
-        </span>
-        <span className="timeline__legend-item">
-          <span className="bar bar--sample bar--open-end" aria-hidden="true" />
-          {t('timeline.legendOpen')}
-        </span>
-        {beam && (
-          <span className="timeline__legend-item">
-            <span className="bar bar--sample" aria-hidden="true">
-              <span className="beam-span beam-span--sample" />
-            </span>
-            {t('timeline.legendBeam')}
-          </span>
-        )}
-        {cursor !== undefined && (
-          <span className="timeline__legend-item">
-            <span className="timeline__cursor timeline__cursor--sample" aria-hidden="true" />
-            {t(onScrub === undefined ? 'timeline.legendCursor' : 'timeline.legendCursorDrag')}
-          </span>
-        )}
-      </p>
+      <TimelineFoot beam={beam !== null} cursor={cursor !== undefined} canScrub={onScrub !== undefined} />
     </div>
   );
 }

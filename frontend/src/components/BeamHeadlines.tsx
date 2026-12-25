@@ -15,7 +15,6 @@ import './BeamHeadlines.css';
 
 /** Entries shown in full; the schedule further down the page has them all. */
 const MAX_HEADLINES = 5;
-const SKELETON_ENTRY_REM = 6;
 
 interface Headline {
   entry: ScheduleEntry;
@@ -100,8 +99,8 @@ interface BeamHeadlinesProps {
   beam: WindowBeam | null;
   /** The instant the page shows (ISO): what is over by then is left out. */
   timeIso: string;
-  /** Length of the planned window, e.g. "24 h". */
-  windowLabel: string;
+  /** The end of the planned window, up to which the list goes: e.g. "Thu 24 Dec 19:00 CET". */
+  end: string;
   tz: TimeZoneMode;
   zoneName: string;
   onSelect: (id: string) => void;
@@ -109,7 +108,8 @@ interface BeamHeadlinesProps {
 
 /**
  * The headline of the page: what drifts through the beam next, and when. With the dish pointing
- * off it lists the next transits instead.
+ * off it lists the next transits instead. The heading names the end of the window, which stays the
+ * same while the time shown moves towards it.
  */
 export function BeamHeadlines({
   state,
@@ -117,7 +117,7 @@ export function BeamHeadlines({
   passes,
   beam,
   timeIso,
-  windowLabel,
+  end,
   tz,
   zoneName,
   onSelect,
@@ -131,19 +131,23 @@ export function BeamHeadlines({
   return (
     <section className="headlines" aria-labelledby="headlines-heading">
       <h2 id="headlines-heading" className={`label${ofBeam ? ' label--beam' : ''}`}>
-        {t(ofBeam ? 'beam.headline' : 'transits.headline', { window: windowLabel })}
+        {rich(
+          ofBeam ? 'beam.headline' : 'transits.headline',
+          { end },
+          { until: (text) => <span className="headlines__until">{text}</span> },
+        )}
         <WorkingMark slow={state.slow} />
       </h2>
       <div className="headlines__body">
         <Answer
           standing={state.standing}
-          skeleton={<RowsSkeleton rows={MAX_HEADLINES} rowRem={SKELETON_ENTRY_REM} />}
+          skeleton={<RowsSkeleton rows={MAX_HEADLINES} />}
           failure={<p className="empty">{t(beamFailed ? 'status.beam.failed' : 'status.passes.unavailable')}</p>}
         >
           {passes && (
             <>
               {shown.length === 0 ? (
-                <p className="empty">{t(beam ? 'beam.empty' : 'transits.empty')}</p>
+                <p className="empty">{t(beam ? 'beam.empty' : 'transits.empty', { end })}</p>
               ) : (
                 <ol className="headlines__list">
                   {shown.map(({ entry, inBeam }) => (

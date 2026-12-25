@@ -436,7 +436,7 @@ function positionBeamOf(
 
 /**
  * The culminations of an object that matter for the beam during `[from, to]`, with their instants
- * (JD). `reachesMinAlt` says whether the object has a pass in that window.
+ * (JD).
  */
 function windowCulminationsOf(
   object: SkyObject,
@@ -447,7 +447,6 @@ function windowCulminationsOf(
   from: number,
   to: number,
   sample: SampleAt,
-  reachesMinAlt: boolean,
 ): { readonly jd: number; readonly culmination: WindowCulmination }[] {
   return beamCulminations(beamTrack(target, observer, pointing, sample), minAltDeg, from, to).map((entry) => {
     const { transit, crossing } = entry;
@@ -458,7 +457,6 @@ function windowCulminationsOf(
         ...beamCulminationOf(entry, pointing, minAltDeg),
         starts_before_window: crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.entry < from),
         ends_after_window: crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.exit > to),
-        reaches_min_alt: reachesMinAlt,
       },
     };
   });
@@ -518,9 +516,7 @@ export function computePasses(objects: readonly SkyObject[], query: PassesQuery)
     return {
       rows: intervals.map((pass) => ({ start: pass.start, pass: passOf(object, pass) })),
       culminations:
-        pointing === null
-          ? []
-          : windowCulminationsOf(object, target, observer, pointing, minAlt, from, to, sample, intervals.length > 0),
+        pointing === null ? [] : windowCulminationsOf(object, target, observer, pointing, minAlt, from, to, sample),
     };
   });
   const rows = found.flatMap((of) => of.rows);

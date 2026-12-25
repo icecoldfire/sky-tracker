@@ -407,10 +407,9 @@ describe('the beam in the results', () => {
     });
     const window = computePasses([CAS_A], { ...PASSES, pointing });
     expect(window.pointing).toEqual(pointing);
-    const { object, starts_before_window, ends_after_window, reaches_min_alt, ...culmination } =
-      window.beam_culminations[0] ?? {};
+    const { object, starts_before_window, ends_after_window, ...culmination } = window.beam_culminations[0] ?? {};
     expect(object).toEqual(CAS_A);
-    expect([starts_before_window, ends_after_window, reaches_min_alt]).toEqual([false, false, true]);
+    expect([starts_before_window, ends_after_window]).toEqual([false, false]);
     // The sky and the passes tell the same.
     expect(culmination).toEqual(beam?.culmination);
   });
@@ -423,54 +422,12 @@ describe('the beam in the results', () => {
     expect(window.beam_culminations.map(({ below_min_alt }) => below_min_alt)).toEqual([true]);
   });
 
-  /** Checks what each beam row says against the passes of the same answer, and gives what they said. */
-  function checkAgainstPasses(query: PassesQuery): Set<boolean> {
-    const { passes, beam_culminations: list, from, to } = computePasses(OBJECTS, query);
-    const passing = new Set(passes.map((pass) => pass.object.id));
-    expect(list.length).toBeGreaterThan(0);
-    for (const { object, reaches_min_alt, below_min_alt, transit } of list) {
-      expect(reaches_min_alt, `${object.id} above ${query.minAlt}°`).toBe(passing.has(object.id));
-      // One that culminates high enough inside the window is itself proof.
-      if (!below_min_alt && transit.time > from && transit.time < to) expect(reaches_min_alt).toBe(true);
-    }
-    return new Set(list.map(({ reaches_min_alt }) => reaches_min_alt));
-  }
-
-  it('says of each culmination whether the object reaches the minimum altitude, as the passes do', () => {
-    // Wide enough to have the low Sun and Sgr A* in the beam, whatever the minimum altitude.
-    const pointing = { elevationDeg: 14, direction: 'south', beamWidthDeg: 30 } as const;
-    const seen = [0, 10, 20, 60].flatMap((minAlt) =>
-      [1, 6, 12, 24, 168].flatMap((hours) => [...checkAgainstPasses({ ...PASSES, pointing, minAlt, hours })]),
-    );
-    expect(new Set(seen)).toEqual(new Set([true, false]));
-  });
-
-  it('counts a moving body as reaching it when it does so late in the window', () => {
+  it('finds the passes of a moving body that comes above the minimum altitude only late in the window', () => {
     // On 7 January 2027 the Moon is so far south that it stays below 20° for two days more, and
     // culminates higher than that later in the week.
-    const pointing = { elevationDeg: 40, direction: 'south', beamWidthDeg: 30 } as const;
-    const query = { ...PASSES, pointing, from: new Date('2027-01-07T12:00:00Z') };
-    const [now] = computeSky([MOON], { ...SKY, time: query.from }).positions;
-    expect(now?.visibility).toBe('never');
-    const week = computePasses([MOON], { ...query, hours: 168 });
-    expect(week.passes.length).toBeGreaterThan(1);
-    expect(week.beam_culminations.length).toBeGreaterThan(1);
-    expect(new Set(week.beam_culminations.map((row) => row.reaches_min_alt))).toEqual(new Set([true]));
-  });
-
-  it('is about the window alone for a source that reaches the minimum altitude at another time of the day', () => {
-    // Taurus A culminates at 61° and is still in this wide beam an hour later, when it is below 60°.
-    const pointing = { elevationDeg: 60, direction: 'south', beamWidthDeg: 30 } as const;
-    const [transit] = computePasses([TAU_A], { ...PASSES, minAlt: 0 }).passes.flatMap((pass) => pass.transits);
-    const from = new Date(Date.parse(transit?.time ?? '') + 3_600_000);
-    const query = { ...PASSES, pointing, from, minAlt: 60 };
-    const hour = computePasses([TAU_A], { ...query, hours: 1 });
-    expect(hour.passes).toEqual([]);
-    expect(
-      hour.beam_culminations.map(({ below_min_alt, reaches_min_alt }) => [below_min_alt, reaches_min_alt]),
-    ).toEqual([[false, false]]);
-    const day = computePasses([TAU_A], { ...query, hours: 24 });
-    expect(new Set(day.beam_culminations.map((row) => row.reaches_min_alt))).toEqual(new Set([true]));
+    const from = new Date('2027-01-07T12:00:00Z');
+    expect(computeSky([MOON], { ...SKY, time: from }).positions[0]?.visibility).toBe('never');
+    expect(computePasses([MOON], { ...PASSES, from, hours: 168 }).passes.length).toBeGreaterThan(1);
   });
 });
 

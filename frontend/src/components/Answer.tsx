@@ -35,15 +35,20 @@ export function Answer({ standing, skeleton, failure, children }: AnswerProps) {
   );
 }
 
-const SKELETON_ROW_REM = 2.3;
+/** Holds the height of a line of text where there is none yet. */
+export const BLANK = '\u00a0';
 
-/** Empty rows, as many as a list usually has. */
-export function RowsSkeleton({ rows, rowRem = SKELETON_ROW_REM }: { rows: number; rowRem?: number }) {
+/** Empty rows of a table, as high as those with text, for as many as a list usually has. */
+export function RowsSkeleton({ rows }: { rows: number }) {
   return (
-    <div
-      className="skeleton"
-      aria-hidden="true"
-      style={{ height: `${rows * rowRem}rem`, backgroundSize: `100% ${rowRem}rem` }}
-    />
+    <table className="skeleton" aria-hidden="true">
+      <tbody>
+        {Array.from({ length: rows }, (_, row) => (
+          <tr key={row}>
+            <td>{BLANK}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

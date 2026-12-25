@@ -262,6 +262,7 @@ describe('SkyDome', () => {
     renderDome([east]);
     expect(screen.getByText('Filled: at or above the minimum altitude')).toBeTruthy();
     expect(screen.getByText('Dashed outline: above the horizon, below the minimum altitude')).toBeTruthy();
-    expect(screen.queryByText(/^Beam of the dishes/)).toBeNull();
+    // Without a pointing there is only the room for it.
+    expect(getComputedStyle(screen.getByText(/^Beam of the dishes/)).visibility).toBe('hidden');
   });
 });

@@ -73,6 +73,7 @@
     "beamWidth": "Bundelbreedte (HPBW)",
     "declination": "Gericht op declinatie <value>{declination}</value>",
     "help": "Elevatie {minElevation}–{maxElevation}° in stappen van {step}°; bundelbreedte {minWidth}–{maxWidth}°. Voor een schotel met diameter D is de bundel bij {wavelengthCm} cm ongeveer {factor}° × {wavelength} m / D breed ({diameter} m → {exampleWidth}).",
+    "fields": "Waar de schotels naar wijzen",
     "off": "Uit: alle doorgangen staan in de lijst. Schakel in om te zien wat door de bundel van de vaste schotels trekt.",
     "summary": {
       "south": "schotels op {elevation} naar het zuiden (declinatie {declination}), bundel {width}",
@@ -100,8 +101,8 @@
     "stationTitle": "Hemel boven de Urania-interferometer",
     "above": "<up>{up}</up> van {total} boven {limit}",
     "crossBeam": {
-      "one": "<beam>{count}</beam> object in de bundel binnen {window}",
-      "other": "<beam>{count}</beam> objecten in de bundel binnen {window}"
+      "one": "<beam>{count}</beam> object in de bundel in het tijdvenster van {window}",
+      "other": "<beam>{count}</beam> objecten in de bundel in het tijdvenster van {window}"
     }
   },
   "dome": {
@@ -167,16 +168,16 @@
       "lower": "{offset} lager",
       "across_zenith": "{offset} voorbij het zenit"
     },
-    "headline": "Door de bundel · komende {window}",
-    "empty": "In dit tijdvenster trekt niets door de bundel. Probeer een bredere bundel, een andere elevatie van de schotels of een langer tijdvenster.",
+    "headline": "Door de bundel · <until>tot {end}</until>",
+    "empty": "Vanaf het getoonde tijdstip tot {end} trekt niets door de bundel. Probeer een bredere bundel, een andere elevatie van de schotels of een langer tijdvenster.",
     "transit": "{kind} · doorgang <num>{time}</num> op <num>{altitude}</num>",
     "lowerCulmination": "{kind} · onderste culminatie <num>{time}</num> op <num>{altitude}</num>",
     "offCentre": "uit het midden: {offset}",
     "offCentreDuration": "uit het midden: {offset} · {duration}"
   },
   "transits": {
-    "headline": "Volgende doorgangen · komende {window}",
-    "empty": "Geen doorgang boven de minimumhoogte in dit tijdvenster.",
+    "headline": "Volgende doorgangen · <until>tot {end}</until>",
+    "empty": "Geen doorgang boven de minimumhoogte vanaf het getoonde tijdstip tot {end}.",
     "upcoming": "{kind} · over {duration}",
     "altitude": "op {altitude} {direction}",
     "more": {

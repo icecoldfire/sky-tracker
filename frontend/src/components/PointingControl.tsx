@@ -29,6 +29,8 @@ interface DegreeFieldProps {
   /** The value in use; shown whenever the user is not in the middle of typing for it. */
   value: number;
   parse: (text: string) => ParseResult;
+  /** The pointing is off: the value shows what would be applied, and cannot be typed. */
+  disabled: boolean;
   onValue: (value: number) => void;
 }
 
@@ -42,12 +44,12 @@ interface Draft {
  * A number of degrees typed as text. Valid input is applied at once, rounded to the step the
  * pointing is set in, and the field shows the rounded value when it is left; invalid input stays as
  * typed and explained, and the last valid value stays in use. The text belongs to that value: when
- * the value is changed elsewhere (the slider, "Point dishes at this source") the text goes.
+ * the value is changed elsewhere (the slider, "Point dishes at this source"), or the pointing is switched off, the text goes.
  */
-function DegreeField({ id, label, value, parse, onValue }: DegreeFieldProps) {
+function DegreeField({ id, label, value, parse, disabled, onValue }: DegreeFieldProps) {
   const { format, problem } = useI18n();
   const [draft, setDraft] = useState<Draft | null>(null);
-  if (draft !== null && draft.value !== value) setDraft(null);
+  if (draft !== null && (disabled || draft.value !== value)) setDraft(null);
   const result = draft === null ? null : parse(draft.text);
   const error = result !== null && !result.ok ? result.error : null;
 
@@ -112,83 +114,88 @@ export function PointingControl({ settings, onChange, latDeg }: PointingControlP
         <span>{t('pointing.apply')}</span>
       </label>
 
-      {settings.enabled ? (
-        <>
-          <div className="pointing__row">
-            <DegreeField
-              id={`${id}-elevation`}
-              label={t('pointing.elevation')}
-              value={settings.elevationDeg}
-              parse={parseElevation}
-              onValue={(elevationDeg) => {
-                onChange({ ...settings, elevationDeg });
-              }}
-            />
-            <fieldset className="segmented pointing__side">
-              <legend className="field__label">{t('pointing.towards')}</legend>
-              <div className="segmented__options">
-                {SIDES.map((side) => (
-                  <label key={side} className="segmented__option">
-                    <input
-                      type="radio"
-                      name={`${id}-side`}
-                      checked={settings.direction === side}
-                      onChange={() => {
-                        onChange({ ...settings, direction: side });
-                      }}
-                    />
-                    <span>{t(`pointing.${side}`)}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <DegreeField
-              id={`${id}-beam`}
-              label={t('pointing.beamWidth')}
-              value={settings.beamWidthDeg}
-              parse={parseBeamWidth}
-              onValue={(beamWidthDeg) => {
-                onChange({ ...settings, beamWidthDeg });
-              }}
-            />
-          </div>
-          <input
-            className="pointing__slider"
-            type="range"
-            aria-label={t('pointing.elevationSlider')}
-            min={ELEVATION_MIN_DEG}
-            max={ELEVATION_MAX_DEG}
-            step={ELEVATION_SLIDER_STEP}
+      {/* There while the pointing is off as well: it shows what "apply" will apply, and what stands
+          below does not move when it is switched on. */}
+      <fieldset className="pointing__fields" disabled={!settings.enabled}>
+        <legend className="visually-hidden">{t('pointing.fields')}</legend>
+        <div className="pointing__row">
+          <DegreeField
+            id={`${id}-elevation`}
+            label={t('pointing.elevation')}
             value={settings.elevationDeg}
-            onChange={(e) => {
-              onChange({ ...settings, elevationDeg: Number(e.target.value) });
+            parse={parseElevation}
+            disabled={!settings.enabled}
+            onValue={(elevationDeg) => {
+              onChange({ ...settings, elevationDeg });
             }}
           />
-          <p className="pointing__readout num">
-            {rich(
-              'pointing.declination',
-              { declination: format.deg(pointedDeclination(settings, latDeg), POINTING_DIGITS, true) },
-              { value: (text) => <strong data-testid="pointing-declination">{text}</strong> },
-            )}
-          </p>
-          <p className="field__help">
-            {t('pointing.help', {
-              minElevation: ELEVATION_MIN_DEG,
-              maxElevation: ELEVATION_MAX_DEG,
-              step: 10 ** -POINTING_DIGITS,
-              minWidth: BEAM_WIDTH_MIN_DEG,
-              maxWidth: BEAM_WIDTH_MAX_DEG,
-              wavelengthCm: Math.round(H_LINE_WAVELENGTH_M * CM_PER_M),
-              factor: HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER,
-              wavelength: H_LINE_WAVELENGTH_M,
-              diameter: EXAMPLE_DISH_M,
-              exampleWidth: format.deg(beamWidthForDish(EXAMPLE_DISH_M), POINTING_DIGITS),
-            })}
-          </p>
-        </>
-      ) : (
-        <p className="field__help">{t('pointing.off')}</p>
-      )}
+          <fieldset className="segmented pointing__side">
+            <legend className="field__label">{t('pointing.towards')}</legend>
+            <div className="segmented__options">
+              {SIDES.map((side) => (
+                <label key={side} className="segmented__option">
+                  <input
+                    type="radio"
+                    name={`${id}-side`}
+                    checked={settings.direction === side}
+                    onChange={() => {
+                      onChange({ ...settings, direction: side });
+                    }}
+                  />
+                  <span>{t(`pointing.${side}`)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <DegreeField
+            id={`${id}-beam`}
+            label={t('pointing.beamWidth')}
+            value={settings.beamWidthDeg}
+            parse={parseBeamWidth}
+            disabled={!settings.enabled}
+            onValue={(beamWidthDeg) => {
+              onChange({ ...settings, beamWidthDeg });
+            }}
+          />
+        </div>
+        <input
+          className="pointing__slider"
+          type="range"
+          aria-label={t('pointing.elevationSlider')}
+          min={ELEVATION_MIN_DEG}
+          max={ELEVATION_MAX_DEG}
+          step={ELEVATION_SLIDER_STEP}
+          value={settings.elevationDeg}
+          onChange={(e) => {
+            onChange({ ...settings, elevationDeg: Number(e.target.value) });
+          }}
+        />
+        <p className="pointing__readout num">
+          {rich(
+            'pointing.declination',
+            { declination: format.deg(pointedDeclination(settings, latDeg), POINTING_DIGITS, true) },
+            { value: (text) => <strong data-testid="pointing-declination">{text}</strong> },
+          )}
+        </p>
+      </fieldset>
+      {/* The two share one place, as high as the taller. */}
+      <div className="pointing__notes field__help">
+        <p className={settings.enabled ? 'pointing__note--away' : undefined}>{t('pointing.off')}</p>
+        <p className={settings.enabled ? undefined : 'pointing__note--away'}>
+          {t('pointing.help', {
+            minElevation: ELEVATION_MIN_DEG,
+            maxElevation: ELEVATION_MAX_DEG,
+            step: 10 ** -POINTING_DIGITS,
+            minWidth: BEAM_WIDTH_MIN_DEG,
+            maxWidth: BEAM_WIDTH_MAX_DEG,
+            wavelengthCm: Math.round(H_LINE_WAVELENGTH_M * CM_PER_M),
+            factor: HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER,
+            wavelength: H_LINE_WAVELENGTH_M,
+            diameter: EXAMPLE_DISH_M,
+            exampleWidth: format.deg(beamWidthForDish(EXAMPLE_DISH_M), POINTING_DIGITS),
+          })}
+        </p>
+      </div>
     </div>
   );
 }

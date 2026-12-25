@@ -167,8 +167,18 @@ starts, runs or ends:
 - When a calculation fails, the answer for another location, or for the beam of another pointing, is
   hidden and the failure is shown in its place. Any other answer stays, and the failure is shown at the foot of
   the window. A failure counts only for the question it belongs to.
-- Before the first answer each section holds its place (`components/Answer.tsx`). Lists whose
-  length varies in normal use have a minimum height, and read-outs of the time have fixed widths.
+- Before the first answer each section holds its place with its own frame: the same headings, axis and
+  key as with an answer, over empty rows made of the same elements, so no height is written down
+  twice. How many rows is in `src/lib/usualRows.ts`: what the built-in catalogue gives in 24 hours
+  at the station, which a test compares with the engine for every month of a year.
+- Lists whose length varies in normal use have a minimum height, and read-outs of the time have fixed
+  widths. The headlines name the end of the window, which stays the same while the time shown moves.
+- What belongs to the dish pointing keeps its room while the pointing is off: the fields are dimmed
+  and disabled, and show what "Apply dish pointing" will apply.
+- The name of a location has one line in the bar, and in the heading of the sky one or, on a narrow
+  page, two. A name that is too long is cut off there; the whole of it is in the text and on hover.
+- `index.html` asks for the fonts together with the script, so the page is not laid out in another
+  face first.
 - Controls are not disabled while something is worked out, and never lose the focus.
 
 ## Languages

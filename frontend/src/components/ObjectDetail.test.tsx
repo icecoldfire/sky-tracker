@@ -489,7 +489,7 @@ describe('ObjectDetail', () => {
             beamFailed={false}
             passes={passes}
             beam={{ pointing, latDeg: OBSERVER.lat, culminations: beam_culminations }}
-            windowLabel="24 h"
+            end="Fri 25 Dec 18:00 UTC"
             onSelect={vi.fn()}
           />
           <ObjectDetail
