@@ -90,7 +90,7 @@ describe('durations', () => {
     expect(en.transitPhrase(0.05)).toBe('at transit');
     expect(nl.transitPhrase(-30)).toBe('doorgang over 2u 00m');
     expect(nl.transitPhrase(15.8)).toBe('doorgang 1u 03m geleden');
-    expect(nl.transitPhrase(0)).toBe('nu in doorgang');
+    expect(nl.transitPhrase(0)).toBe('gaat nu door de meridiaan');
   });
 
   it('goes by the hour angle when the next transit given lies in the past', () => {

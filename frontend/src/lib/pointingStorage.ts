@@ -1,9 +1,11 @@
 // The dish-pointing setting (on/off, elevation, direction, beam width): validation of what the
 // user types, and persistence in localStorage next to the site override.
 
+import { BEAM_WIDTH_RANGE, ELEVATION_RANGE } from '../astro/pointing';
 import type { DegreeField } from '../model/problem';
 import { parseDecimal } from './decimal';
 import { readSetting, writeSetting } from './settingStorage';
+import type { SaveResult } from './settingStorage';
 import { isRecord } from './shape';
 import type { MeridianSide, Pointing } from './beam';
 import type { ParseResult } from './sexagesimal';
@@ -21,10 +23,10 @@ export function roundToPointingStep(deg: number): number {
   return Number(deg.toFixed(POINTING_DIGITS));
 }
 
-export const ELEVATION_MIN_DEG = 0;
-export const ELEVATION_MAX_DEG = 90;
-export const BEAM_WIDTH_MIN_DEG = 0.1;
-export const BEAM_WIDTH_MAX_DEG = 30;
+export const ELEVATION_MIN_DEG = ELEVATION_RANGE.min;
+export const ELEVATION_MAX_DEG = ELEVATION_RANGE.max;
+export const BEAM_WIDTH_MIN_DEG = BEAM_WIDTH_RANGE.min;
+export const BEAM_WIDTH_MAX_DEG = BEAM_WIDTH_RANGE.max;
 
 /** Until the user sets their own: off, dishes 60° up towards the south, a 5° beam. */
 export const DEFAULT_POINTING: PointingSettings = {
@@ -33,6 +35,11 @@ export const DEFAULT_POINTING: PointingSettings = {
   direction: 'south',
   beamWidthDeg: 5,
 };
+
+/** Where the dishes point, for the calculations; null while the pointing is not applied. */
+export function appliedPointing({ enabled, elevationDeg, direction, beamWidthDeg }: PointingSettings): Pointing | null {
+  return enabled ? { elevationDeg, direction, beamWidthDeg } : null;
+}
 
 export const POINTING_STORAGE_KEY = 'sky-tracker.pointing.v1';
 
@@ -79,6 +86,6 @@ export function loadPointingSettings(): PointingSettings {
   return parsePointingSettings(readSetting(POINTING_STORAGE_KEY)) ?? DEFAULT_POINTING;
 }
 
-export function savePointingSettings(settings: PointingSettings): void {
-  writeSetting(POINTING_STORAGE_KEY, JSON.stringify(settings));
+export function savePointingSettings(settings: PointingSettings): SaveResult {
+  return writeSetting(POINTING_STORAGE_KEY, JSON.stringify(settings));
 }

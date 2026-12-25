@@ -155,6 +155,11 @@ describe('stored text that is not a list of custom objects', () => {
     expect(store.list()).toEqual([object('A')]);
   });
 
+  it.each(['sun', 'moon', 'planet'] as const)('reads an object stored with the kind "%s" as one of kind "other"', (kind) => {
+    const kept = object('My Source', { kind: 'other' });
+    expect(parseStoredObjects(JSON.stringify([{ ...kept, kind }]))).toEqual({ ok: true, objects: [kept] });
+  });
+
   it('keeps aliases that a stored object carries', () => {
     const withAlias = { ...object('X'), aliases: ['Ex'] };
     expect(parseStoredObjects(JSON.stringify([withAlias]))).toEqual({ ok: true, objects: [withAlias] });

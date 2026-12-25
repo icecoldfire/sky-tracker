@@ -2,16 +2,18 @@
 //
 // The stored text is the single source of truth: it is read again for every operation, so two
 // tabs of the app never overwrite each other's additions. Text that cannot be read is reported and
-// left alone until the user discards it; no object is ever dropped silently. The one thing that is
-// tidied in reading is white space around names and descriptions, by the rules for new objects;
-// the tidied form is stored with the next change.
+// left alone until the user discards it; no object is ever dropped silently. Two things are tidied in
+// reading: white space around names and descriptions, by the rules for new objects, and the kinds
+// Sun, Moon and planet, which an object with fixed coordinates cannot be and which become "other".
+// The tidied form is stored with the next change.
 
 import type { Problem, StoredProblem } from '../model/problem';
 import type { SkyObject } from '../model/types';
-import { arrayOf, isRecord, ShapeError } from '../lib/shape';
-import { newCustomObject, ObjectInputError } from './customObject';
+import { arrayOf, ShapeError } from '../lib/shape';
+import { messageOfThrown } from '../lib/thrown';
+import { DEFAULT_KIND, newCustomObject, ObjectInputError } from './customObject';
 import type { CustomObject } from './customObject';
-import { parseSkyObject } from './objectShape';
+import { isFixedKind, parseSkyObject } from './objectShape';
 
 /** Versioned: a later format gets a new key and an explicit migration, never a reinterpretation. */
 export const CUSTOM_OBJECTS_KEY = 'sky-tracker.custom-objects.v1';
@@ -79,7 +81,8 @@ function checked(object: SkyObject): CustomObject {
   }
   let rebuilt: CustomObject;
   try {
-    rebuilt = newCustomObject({ ...object, ra_deg: object.ra_deg, dec_deg: object.dec_deg });
+    const kind = isFixedKind(object.kind) ? object.kind : DEFAULT_KIND;
+    rebuilt = newCustomObject({ ...object, kind, ra_deg: object.ra_deg, dec_deg: object.dec_deg });
   } catch (e) {
     if (e instanceof ObjectInputError) throw new Unreadable({ code: 'stored_invalid', id: object.id, problem: e.problem });
     throw e;
@@ -112,11 +115,6 @@ export function parseStoredObjects(text: string): Parsed {
     if (e instanceof ShapeError) return { ok: false, problem: { code: 'stored_shape', path: e.path } };
     throw e;
   }
-}
-
-/** What a thrown value says; a DOMException from another realm is not an `Error` instance. */
-function reasonOf(e: unknown): string | null {
-  return isRecord(e) && typeof e.message === 'string' && e.message !== '' ? e.message : null;
 }
 
 interface Contents {
@@ -161,7 +159,7 @@ export function createCustomObjectStore(storage: ObjectStorage | null): CustomOb
     try {
       raw = storage?.getItem(CUSTOM_OBJECTS_KEY) ?? null;
     } catch (e) {
-      memory = { detail: reasonOf(e), objects: NO_OBJECTS };
+      memory = { detail: messageOfThrown(e), objects: NO_OBJECTS };
       return inMemory(memory);
     }
     return raw === null ? EMPTY : interpret(raw);
@@ -175,7 +173,7 @@ export function createCustomObjectStore(storage: ObjectStorage | null): CustomOb
     try {
       storage?.setItem(CUSTOM_OBJECTS_KEY, JSON.stringify(objects));
     } catch (e) {
-      throw new StoreError('write_failed', { code: 'storage_refused', detail: reasonOf(e) });
+      throw new StoreError('write_failed', { code: 'storage_refused', detail: messageOfThrown(e) });
     }
   };
 
@@ -215,7 +213,7 @@ export function createCustomObjectStore(storage: ObjectStorage | null): CustomOb
       try {
         storage?.removeItem(CUSTOM_OBJECTS_KEY);
       } catch (e) {
-        throw new StoreError('write_failed', { code: 'storage_refused', detail: reasonOf(e) });
+        throw new StoreError('write_failed', { code: 'storage_refused', detail: messageOfThrown(e) });
       }
     },
   };

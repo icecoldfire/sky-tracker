@@ -2,22 +2,26 @@ import { useMemo } from 'react';
 import type { Pass } from '../model/types';
 import { useI18n } from '../i18n/context';
 import type { Formatter } from '../i18n/formatter';
-import { beamOffsetText, beamSummary, passSpanText } from '../i18n/phrases';
+import type { I18n } from '../i18n/i18n';
+import { beamOffsetText, beamSummary, passSpanText, windowNotes } from '../i18n/phrases';
 import { sideFromAzimuth } from '../lib/beam';
 import { buildBeamSchedule, crossesBeam } from '../lib/beamSchedule';
-import type { Beam, BeamScheduleEntry } from '../lib/beamSchedule';
+import type { BeamScheduleEntry, WindowBeam } from '../lib/beamSchedule';
 import { dayKey, formatClock } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
 import { buildTransitSchedule } from '../lib/timeline';
 import type { ScheduleEntry } from '../lib/timeline';
-import { BeamInterval } from './BeamCells';
+import { BeamInterval, BeamNotes, BeamPending } from './BeamCells';
 import './TransitSchedule.css';
 
 const BASE_COLUMNS = 5;
 const BEAM_COLUMNS = 2;
 
-/** A schedule row; `crossing` is present when dish pointing is on. */
-type Row = ScheduleEntry & Partial<Pick<BeamScheduleEntry, 'crossing'>>;
+interface Row {
+  entry: ScheduleEntry;
+  /** The same entry with its relation to the beam, when dish pointing is on. */
+  inBeam: BeamScheduleEntry | null;
+}
 
 interface DayGroup {
   key: string;
@@ -28,12 +32,19 @@ interface DayGroup {
 function groupByDay(rows: readonly Row[], tz: TimeZoneMode, format: Formatter): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const row of rows) {
-    const key = dayKey(row.transit.time, tz);
+    const { time } = row.entry.transit;
+    const key = dayKey(time, tz);
     const last = groups[groups.length - 1];
     if (last?.key === key) last.rows.push(row);
-    else groups.push({ key, label: format.day(row.transit.time, tz), rows: [row] });
+    else groups.push({ key, label: format.day(time, tz), rows: [row] });
   }
   return groups;
+}
+
+/** When the object is above the minimum altitude around a culmination, or why no such time is given. */
+function aboveLimitText({ entry, inBeam }: Row, tz: TimeZoneMode, i18n: I18n): string {
+  if (entry.pass !== null) return passSpanText(entry.pass, (iso) => formatClock(iso, tz), i18n);
+  return i18n.t(inBeam?.below_min_alt === true ? 'beam.belowLimit' : 'schedule.outsideWindow');
 }
 
 interface TransitScheduleProps {
@@ -47,7 +58,7 @@ interface TransitScheduleProps {
   zoneName: string;
   siteLabel: string;
   /** Dish pointing when it is on: adds the beam columns and, unless `showAll`, filters on it. */
-  beam: Beam | null;
+  beam: WindowBeam | null;
   /** With a beam: also list transits that miss it. */
   showAll: boolean;
   onShowAllChange: (showAll: boolean) => void;
@@ -78,14 +89,20 @@ export function TransitSchedule({
   const { t, format } = i18n;
   const { groups, total, inBeam } = useMemo(() => {
     if (!beam) {
-      const entries = buildTransitSchedule(passes);
+      const entries = buildTransitSchedule(passes).map((entry): Row => ({ entry, inBeam: null }));
       return { groups: groupByDay(entries, tz, format), total: entries.length, inBeam: 0 };
     }
-    const marked = buildBeamSchedule(passes, beam);
+    const marked = buildBeamSchedule(passes, beam.culminations);
+    const rowsOf = (entries: readonly BeamScheduleEntry[]): Row[] => entries.map((entry) => ({ entry, inBeam: entry }));
     const crossing = marked.filter((entry) => crossesBeam(entry.crossing));
-    return { groups: groupByDay(showAll ? marked : crossing, tz, format), total: marked.length, inBeam: crossing.length };
+    return {
+      groups: groupByDay(rowsOf(showAll ? marked : crossing), tz, format),
+      total: marked.length,
+      inBeam: crossing.length,
+    };
   }, [passes, tz, beam, showAll, format]);
 
+  if (beam !== null && beam.answer !== 'current') return <BeamPending answer={beam.answer} />;
   if (total === 0) {
     return <p className="empty">{t('schedule.empty')}</p>;
   }
@@ -168,16 +185,17 @@ export function TransitSchedule({
                   </th>
                 </tr>
                 {group.rows.map((row) => {
-                  const { transit, crossing } = row;
+                  const { entry, inBeam: beamEntry } = row;
+                  const { object, transit } = entry;
                   const past = Date.parse(transit.time) < nowMs;
-                  const selected = row.object.id === selectedId;
+                  const selected = object.id === selectedId;
                   const classes = [
                     past ? 'schedule__row--past' : '',
                     selected ? 'row--selected' : '',
-                    crossing && crossesBeam(crossing) ? 'schedule__row--beam' : '',
+                    beamEntry && crossesBeam(beamEntry.crossing) ? 'schedule__row--beam' : '',
                   ];
                   return (
-                    <tr key={`${row.object.id}-${transit.time}`} className={classes.filter(Boolean).join(' ')}>
+                    <tr key={`${object.id}-${transit.time}`} className={classes.filter(Boolean).join(' ')}>
                       <td className="num is-key">
                         {formatClock(transit.time, tz)}
                         {past && <span className="schedule__past"> {t('schedule.passed')}</span>}
@@ -188,26 +206,27 @@ export function TransitSchedule({
                           className="row__name"
                           aria-pressed={selected}
                           onClick={() => {
-                            onSelect(row.object.id);
+                            onSelect(object.id);
                           }}
                         >
-                          {row.object.name}
+                          {object.name}
                         </button>
                       </th>
                       <td className="is-num is-key">{format.deg(transit.alt_deg)}</td>
                       <td>
                         <span className="num">{format.culminationSide(transit.az_deg)}</span>{' '}
                         <span className="unit">{t(`schedule.${sideFromAzimuth(transit.az_deg)}`)}</span>
-                        {row.culmination === 'lower' && (
+                        {entry.culmination === 'lower' && (
                           <span className="schedule__lower">{t('schedule.lowerCulmination')}</span>
                         )}
                       </td>
-                      <td className="num">{passSpanText(row.pass, (iso) => formatClock(iso, tz), i18n)}</td>
-                      {crossing && (
+                      <td className="num">{aboveLimitText(row, tz, i18n)}</td>
+                      {beamEntry && (
                         <>
-                          <td className="is-num">{beamOffsetText(crossing.offsetDeg, i18n)}</td>
+                          <td className="is-num">{beamOffsetText(beamEntry, i18n)}</td>
                           <td className="num">
-                            <BeamInterval crossing={crossing} reference={transit.time} tz={tz} />
+                            <BeamInterval crossing={beamEntry.crossing} reference={transit.time} tz={tz} />
+                            <BeamNotes notes={windowNotes(beamEntry, i18n)} />
                           </td>
                         </>
                       )}

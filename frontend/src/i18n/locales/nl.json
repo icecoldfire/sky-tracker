@@ -16,7 +16,7 @@
     "station": "Waarnemingsstation",
     "stationName": "Urania-interferometer",
     "instrument": "{frequency} MHz · basislijn van {wavelengths} golflengten oost-west",
-    "change": "Wijzig <hidden>de locatie</hidden>",
+    "change": "Locatie wijzigen",
     "showTimesIn": "Tijden tonen in",
     "localTime": "Plaatselijke tijd ({zone})",
     "utc": "UTC",
@@ -33,12 +33,18 @@
     }
   },
   "site": {
-    "title": "Waarnemingsplaats",
+    "title": "Waarnemingslocatie",
     "name": "Naam van de locatie",
-    "latitude": "Breedte (° noord)",
-    "longitude": "Lengte (° oost)",
+    "latitude": "Breedtegraad (° NB)",
+    "longitude": "Lengtegraad (° OL)",
     "elevation": "Hoogte boven zeeniveau (m)",
+    "notNumber": {
+      "latitude": "De breedtegraad moet een getal in graden zijn.",
+      "longitude": "De lengtegraad moet een getal in graden zijn.",
+      "elevation": "De hoogte boven zeeniveau moet een getal in meter zijn."
+    },
     "stored": "Wordt alleen in deze browser bewaard.",
+    "notStored": "De browser heeft deze locatie niet bewaard: ze geldt tot je de pagina sluit.",
     "save": "Locatie bewaren",
     "reset": "Terug naar het station"
   },
@@ -51,8 +57,9 @@
       "dayForward": { "text": "+ 1 d", "name": "Een dag later" },
       "weekForward": { "text": "+ 1 wk", "name": "Een week later" }
     },
-    "live": "Live: volgt de klok en wordt elke minuut bijgewerkt",
+    "live": "Live: volgt de klok en wordt om de {seconds} s bijgewerkt",
     "fixed": "Vast tijdstip: volgt de klok niet",
+    "comesTwice": "De klok geeft dit tijdstip die nacht twee keer aan, omdat de zomertijd eindigt. Dit is het eerste; toon de tijden in UTC om voor het tweede te plannen.",
     "window": "Tijdvenster"
   },
   "pointing": {
@@ -61,11 +68,11 @@
     "elevation": "Elevatie",
     "elevationSlider": "Schuifregelaar voor de elevatie",
     "towards": "Naar het",
-    "south": "Zuiden",
-    "north": "Noorden",
+    "south": "zuiden",
+    "north": "noorden",
     "beamWidth": "Bundelbreedte (HPBW)",
     "declination": "Gericht op declinatie <value>{declination}</value>",
-    "help": "Elevatie {minElevation}–{maxElevation}° in stappen van {step}°; bundelbreedte {minWidth}–{maxWidth}°. Voor een schotel met diameter D is de bundel bij 21 cm ongeveer 70° × {wavelength} m / D breed ({diameter} m → {exampleWidth}).",
+    "help": "Elevatie {minElevation}–{maxElevation}° in stappen van {step}°; bundelbreedte {minWidth}–{maxWidth}°. Voor een schotel met diameter D is de bundel bij {wavelengthCm} cm ongeveer {factor}° × {wavelength} m / D breed ({diameter} m → {exampleWidth}).",
     "off": "Uit: alle doorgangen staan in de lijst. Schakel in om te zien wat door de bundel van de vaste schotels trekt.",
     "summary": {
       "south": "schotels op {elevation} naar het zuiden (declinatie {declination}), bundel {width}",
@@ -76,10 +83,10 @@
     "title": "Tonen",
     "minAltitude": "Minimumhoogte",
     "filters": "Objecten filteren",
-    "search": "Zoeken op naam of andere naam",
+    "search": "Zoeken op naam of alias",
     "searchExample": "bv. Cas A, 3C 273",
     "minFlux": "Min. flux bij 1,4 GHz (Jy)",
-    "anyFlux": "alle",
+    "anyFlux": "geen ondergrens",
     "reachable": "Alleen objecten die {limit} halen",
     "kindsAll": "Soort (alle)",
     "kindsSelected": "Soort ({selected} gekozen)",
@@ -93,8 +100,8 @@
     "stationTitle": "Hemel boven de Urania-interferometer",
     "above": "<up>{up}</up> van {total} boven {limit}",
     "crossBeam": {
-      "one": "<beam>{count}</beam> trekt door de bundel in {window}",
-      "other": "<beam>{count}</beam> trekken door de bundel in {window}"
+      "one": "<beam>{count}</beam> object in de bundel binnen {window}",
+      "other": "<beam>{count}</beam> objecten in de bundel binnen {window}"
     }
   },
   "dome": {
@@ -114,14 +121,20 @@
     "belowLimit": "onder de minimumhoogte",
     "empty": "Niets boven de horizon voldoet aan de filters.",
     "legendFilled": "Gevuld: op of boven de minimumhoogte",
-    "legendOutlined": "Streepjeslijn: boven de horizon, onder de grens",
+    "legendOutlined": "Gestreepte omtrek: boven de horizon, onder de minimumhoogte",
     "legendBeam": "Bundel van de schotels ({width} breed); een bron daarbinnen krijgt de kleur van de bundel"
   },
   "playback": {
     "title": "Tijdanimatie",
     "toStart": "Terug naar het begin",
-    "stepBack": "10 minuten terug",
-    "stepForward": "10 minuten vooruit",
+    "stepBack": {
+      "one": "{count} minuut terug",
+      "other": "{count} minuten terug"
+    },
+    "stepForward": {
+      "one": "{count} minuut vooruit",
+      "other": "{count} minuten vooruit"
+    },
     "play": "Afspelen",
     "pause": "Pauzeren",
     "lst": "LST {time}",
@@ -136,7 +149,7 @@
       "1h": { "text": "1 u/s", "name": "1 uur per seconde" },
       "6h": { "text": "6 u/s", "name": "6 uur per seconde" }
     },
-    "playing": "Speelt af: {speed}",
+    "playing": "Speelt af met {speed}",
     "paused": "Gepauzeerd",
     "pausedAtEnd": "Gepauzeerd aan het einde van het tijdvenster",
     "note": "De lijsten en de tabel blijven staan op het tijdstip waarvoor ze berekend zijn; ze volgen zodra de animatie pauzeert."
@@ -144,13 +157,22 @@
   "beam": {
     "stays": "blijft in de bundel",
     "crosses": "trekt door de bundel",
+    "current": "nu in de bundel, tot {time}",
     "misses": "mist de bundel",
+    "belowLimit": "onder je minimumhoogte",
+    "beganBefore": "begon vóór het tijdvenster",
+    "continuesAfter": "loopt door na het tijdvenster",
+    "offset": {
+      "higher": "{offset} hoger",
+      "lower": "{offset} lager",
+      "across_zenith": "{offset} voorbij het zenit"
+    },
     "headline": "Door de bundel · komende {window}",
     "empty": "In dit tijdvenster trekt niets door de bundel. Probeer een bredere bundel, een andere elevatie van de schotels of een langer tijdvenster.",
     "transit": "{kind} · doorgang <num>{time}</num> op <num>{altitude}</num>",
     "lowerCulmination": "{kind} · onderste culminatie <num>{time}</num> op <num>{altitude}</num>",
-    "offCentre": "{offset} van het midden",
-    "offCentreDuration": "{offset} van het midden · {duration}"
+    "offCentre": "uit het midden: {offset}",
+    "offCentreDuration": "uit het midden: {offset} · {duration}"
   },
   "transits": {
     "headline": "Volgende doorgangen · komende {window}",
@@ -177,10 +199,11 @@
     "empty": "Geen object komt in dit tijdvenster boven de minimumhoogte.",
     "object": "Naam",
     "now": "nu",
-    "always": "altijd boven",
+    "always": "altijd boven de minimumhoogte",
     "until": "tot {time}",
     "from": "vanaf {time}",
-    "description": "{name}, boven de grens: {span}; {details}.",
+    "description": "{name}, boven de minimumhoogte: {span}; {details}.",
+    "beamOnly": "{name}: {details}.",
     "noTransit": "geen doorgang in deze periode, hoogste stand {altitude}",
     "transitAt": "doorgang {time} op {altitude}",
     "lowerCulminationAt": "onderste culminatie {time} op {altitude}",
@@ -188,7 +211,7 @@
     "hint": "Wijs een rij aan, of ga met Tab naar de naam, voor de precieze tijden.",
     "legendBar": "boven de minimumhoogte, streepje = doorgang",
     "legendOpen": "spits uiteinde = loopt door buiten het tijdvenster",
-    "legendBeam": "gemarkeerd stuk = in de bundel",
+    "legendBeam": "gemarkeerd stuk = in de bundel, ook onder de minimumhoogte",
     "legendCursor": "tijdstip van de animatie",
     "legendCursorDrag": "tijdstip van de animatie; sleep langs de tijdas om het te verplaatsen"
   },
@@ -206,24 +229,30 @@
       "hour_angle": { "text": "Meridiaan", "hint": "Uurhoek, als tijd tot of sinds de meridiaandoorgang" },
       "transit_alt": { "text": "Hoogte bij doorgang", "hint": "Hoogte bij de meridiaandoorgang" },
       "next_transit": { "text": "Volgende doorgang", "hint": "Tijdstip van de volgende meridiaandoorgang" },
-      "rise_set": { "text": "Opkomst / ondergang", "hint": "Eerstvolgende keer dat het object de minimumhoogte kruist" },
+      "rise_set": { "text": "Opkomst / ondergang", "hint": "Eerstvolgende keer dat het object door de minimumhoogte gaat" },
       "flux": { "text": "Flux 1,4 GHz", "hint": "Fluxdichtheid bij 1,4 GHz, bij benadering" }
     },
-    "always": "altijd boven",
+    "always": "altijd boven de minimumhoogte",
     "never": "nooit boven {limit}",
-    "rises": "op om {time}",
-    "sets": "onder om {time}",
-    "noRise": "geen opkomst in de komende 30 dagen",
-    "noSet": "geen ondergang in de komende 30 dagen"
+    "rises": "komt op om {time}",
+    "sets": "gaat onder om {time}",
+    "noRise": {
+      "one": "geen opkomst in de komende {count} dag",
+      "other": "geen opkomst in de komende {count} dagen"
+    },
+    "noSet": {
+      "one": "geen ondergang in de komende {count} dag",
+      "other": "geen ondergang in de komende {count} dagen"
+    }
   },
   "schedule": {
     "title": "Doorgangsschema",
     "context": "{site} · {from} tot {to} {zone} · doorgangen boven {limit}",
-    "contextBeam": "{site} · {from} tot {to} {zone} · doorgangen boven {limit} · {beam}",
+    "contextBeam": "{site} · {from} tot {to} {zone} · doorgangen boven {limit} en alles in de bundel · {beam}",
     "print": "Schema afdrukken",
     "crossBeam": {
-      "one": "{crossing} van {count} doorgang trekt door de bundel",
-      "other": "{crossing} van {count} doorgangen trekken door de bundel"
+      "one": "{crossing} van {count} meridiaandoorgang ligt in de bundel",
+      "other": "{crossing} van {count} meridiaandoorgangen liggen in de bundel"
     },
     "showAll": "Alle doorgangen tonen",
     "empty": "Geen doorgangen boven de minimumhoogte in dit tijdvenster.",
@@ -236,7 +265,8 @@
     "south": "zuid",
     "north": "noord",
     "lowerCulmination": "onderste culminatie",
-    "aboveLimit": "Boven de grens",
+    "aboveLimit": "Boven de minimumhoogte",
+    "outsideWindow": "buiten het tijdvenster",
     "offset": "Afwijking",
     "inBeam": "In de bundel",
     "passed": "voorbij"
@@ -252,28 +282,31 @@
     "aliases": "Ook bekend als",
     "raJ2000": "Rechte klimming (J2000)",
     "decJ2000": "Declinatie (J2000)",
-    "raOfDate": "Rechte klimming (van de datum)",
-    "decOfDate": "Declinatie (van de datum)",
+    "raOfDate": "Rechte klimming (equinox van de datum)",
+    "decOfDate": "Declinatie (equinox van de datum)",
     "flux": "Flux bij 1,4 GHz",
     "fluxUnknown": "onbekend of veranderlijk",
     "now": "Nu",
     "place": "hoogte {altitude}, azimut {azimuth} {compass}",
-    "placeLow": "hoogte {altitude}, azimut {azimuth} {compass} (onder de grens)",
+    "placeLow": "hoogte {altitude}, azimut {azimuth} {compass} (onder de minimumhoogte)",
     "meridian": "Meridiaan",
     "above": "Boven {limit}",
     "always": "altijd boven {limit}",
     "never": "nooit boven {limit}",
-    "riseThenSet": "op om <rise>{rise}</rise>, onder om <set>{set}</set>",
-    "setThenRise": "onder om <set>{set}</set>, op om <rise>{rise}</rise>",
-    "notWithin30Days": "niet in de komende 30 dagen",
+    "riseThenSet": "komt op om <rise>{rise}</rise>, gaat onder om <set>{set}</set>",
+    "setThenRise": "gaat onder om <set>{set}</set>, komt op om <rise>{rise}</rise>",
+    "notWithinDays": {
+      "one": "niet in de komende {count} dag",
+      "other": "niet in de komende {count} dagen"
+    },
     "pointing": "Richting van de schotels",
     "neverRises": "Deze bron komt op deze plaats nooit boven de horizon.",
     "pointingOff": "De richting van de schotels wordt niet toegepast.",
     "beamTransit": "Volgende doorgang",
     "beamLowerCulmination": "Volgende onderste culminatie",
+    "beamTransitCurrent": "Huidige doorgang",
+    "beamLowerCulminationCurrent": "Huidige onderste culminatie",
     "beamOffset": "Afwijking van het midden van de bundel",
-    "offsetNorth": "{offset} <unit>noord</unit>",
-    "offsetSouth": "{offset} <unit>zuid</unit>",
     "inBeam": "In de bundel",
     "point": "Schotels op deze bron richten",
     "centred": "De schotels zijn precies op deze doorgang gericht.",
@@ -286,8 +319,11 @@
       "south": "Zet de schotels op {elevation} naar het zuiden, voor de onderste culminatie; de bundelbreedte blijft {width}.",
       "north": "Zet de schotels op {elevation} naar het noorden, voor de onderste culminatie; de bundelbreedte blijft {width}."
     },
-    "chartRegion": "Hoogte in de komende 24 uur",
-    "chartTitle": "Hoogte, komende 24 u",
+    "chartRegion": {
+      "one": "Hoogte in het komende {count} uur",
+      "other": "Hoogte in de komende {count} uur"
+    },
+    "chartTitle": "Hoogte, komende {window}",
     "deleteRegion": "Eigen object verwijderen",
     "delete": "Dit eigen object verwijderen",
     "deleteFailed": "Het object kon niet worden verwijderd",
@@ -299,17 +335,17 @@
   "chart": {
     "empty": "Het hoogteverloop bevat geen punten.",
     "summary": "Hoogte van {name} van {from} tot {to} {zone}: hoogste stand {altitude} om {time}.",
-    "summaryLow": "Hoogte van {name} van {from} tot {to} {zone}: hoogste stand {altitude} om {time}, haalt de grens van {limit} niet.",
+    "summaryLow": "Hoogte van {name} van {from} tot {to} {zone}: hoogste stand {altitude} om {time}, haalt de minimumhoogte van {limit} niet.",
     "minimum": "min. {limit}",
     "now": "nu",
-    "caption": "Hoogte in de komende 24 u ({zone}). Gearceerd: op of boven {limit}. Punt: hoogste stand (doorgang)."
+    "caption": "Hoogte in de komende {window} ({zone}). Gearceerd: op of boven {limit}. Punt: hoogste stand (doorgang)."
   },
   "objects": {
     "addTitle": "Een object toevoegen",
     "addNote": "Je eigen objecten worden alleen in deze browser bewaard; met “Importeren of exporteren” kopieer je ze naar een bestand.",
     "name": "Naam",
     "nameExample": "bv. 3C 286",
-    "nameHelp": "“Opzoeken” stuurt deze naam naar de naamdienst van het CDS (SIMBAD) in Straatsburg, die hem kan doorgeven aan een van zijn spiegelservers, om de coördinaten in te vullen; het is de enige aanvraag die deze app bij een andere dienst doet. Of typ hieronder zelf de coördinaten.",
+    "nameHelp": "“Opzoeken” stuurt deze naam naar de naamdienst van het CDS (SIMBAD) in Straatsburg, die hem kan doorgeven aan een van zijn spiegelservers, om de coördinaten in te vullen; het is het enige verzoek dat deze app aan een andere dienst doet. Of typ hieronder zelf de coördinaten.",
     "ra": "Rechte klimming",
     "raHelp": "Decimale graden (202,7845) of uren \"13 31 08,3\"",
     "dec": "Declinatie",
@@ -345,11 +381,11 @@
     },
     "nothingAdded": "Er is niets toegevoegd.",
     "skipped": {
-      "one": "{count} item overgeslagen; aan wat er al was, is niets veranderd:",
-      "other": "{count} items overgeslagen; aan wat er al was, is niets veranderd:"
+      "one": "{count} vermelding overgeslagen; aan wat er al was, is niets veranderd:",
+      "other": "{count} vermeldingen overgeslagen; aan wat er al was, is niets veranderd:"
     },
-    "skippedEntry": "Item {position}: {reason}",
-    "skippedNamedEntry": "Item {position} ({name}): {reason}"
+    "skippedEntry": "Vermelding {position}: {reason}",
+    "skippedNamedEntry": "Vermelding {position} ({name}): {reason}"
   },
   "lookup": {
     "start": "Opzoeken",
@@ -361,10 +397,12 @@
     "byHand": "Je kunt de coördinaten nog altijd zelf invullen."
   },
   "storage": {
-    "checkFailed": "Kon niet nagaan of de browser eigen objecten bewaart.",
+    "checkFailed": "Er kon niet worden nagegaan of de browser eigen objecten bewaart.",
     "unavailable": "Eigen objecten kunnen in deze browser niet worden bewaard",
     "unavailableNote": "De browser geeft deze pagina geen opslagruimte. Objecten die je toevoegt, blijven bestaan tot je de pagina sluit; gebruik “Importeren of exporteren” om ze in een bestand te bewaren.",
     "browserSays": "Melding van de browser: {detail}",
+    "settingsNotSaved": "Niet bewaard in deze browser: {settings}",
+    "settingsNotSavedNote": "Wat je hebt gekozen, geldt tot je de pagina sluit.",
     "unreadable": "De eigen objecten in deze browser kunnen niet worden gelezen",
     "unreadableNote": "De bewaarde gegevens zijn beschadigd. Er is niets aan veranderd. Je kunt pas weer objecten toevoegen als ze gewist zijn; download ze eerst als je ze zelf wilt herstellen.",
     "download": "Bewaarde gegevens downloaden",
@@ -384,11 +422,15 @@
       "showing": "Je ziet de hemel van {time}."
     },
     "passes": {
-      "working": "De perioden boven de grens worden berekend…",
-      "updating": "De perioden boven de grens worden bijgewerkt…",
-      "failed": "De perioden boven de grens konden niet worden berekend",
-      "updateFailed": "De perioden boven de grens konden niet worden bijgewerkt",
+      "working": "De perioden boven de minimumhoogte worden berekend…",
+      "updating": "De perioden boven de minimumhoogte worden bijgewerkt…",
+      "failed": "De perioden boven de minimumhoogte konden niet worden berekend",
+      "updateFailed": "De perioden boven de minimumhoogte konden niet worden bijgewerkt",
       "showing": "Je ziet het tijdvenster vanaf {time}."
+    },
+    "beam": {
+      "working": "Er wordt berekend wat er in de bundel komt…",
+      "failed": "Er kon niet worden berekend wat er in de bundel komt"
     },
     "track": {
       "working": "Het hoogteverloop wordt berekend…",
@@ -399,7 +441,7 @@
     }
   },
   "meridian": {
-    "at": "nu in doorgang",
+    "at": "gaat nu door de meridiaan",
     "before": "doorgang over {duration}",
     "after": "doorgang {duration} geleden"
   },
@@ -437,13 +479,14 @@
     "hii_region": "H II-gebied",
     "galactic_center": "Centrum van de Melkweg",
     "galaxy": "Sterrenstelsel",
-    "other": "Overige"
+    "other": "Overig"
   },
   "errors": {
     "object_name_length": "De naam mag hoogstens {max} tekens lang zijn.",
     "object_name_no_letter": "De naam moet een letter (a–z) of een cijfer bevatten.",
     "object_ra_range": "De rechte klimming moet minstens 0° en kleiner dan 360° zijn.",
     "object_dec_range": "De declinatie moet tussen −90° en +90° liggen.",
+    "object_kind_moving": "Een object met vaste coördinaten kan niet de Zon, de Maan of een planeet zijn.",
     "object_flux_invalid": "De flux moet een niet-negatief getal in Jy zijn.",
     "object_description_length": "De beschrijving mag hoogstens {max} tekens lang zijn.",
     "entry_not_object": "Dit is geen beschrijving van een object.",
@@ -454,13 +497,13 @@
     "entry_description_not_text": "De beschrijving is geen tekst.",
     "entry_flux_not_number": "De flux is geen getal.",
     "entry_exists": "Er bestaat al een object met deze naam.",
-    "entry_repeats": "De naam is dezelfde als die van item {earlier}.",
+    "entry_repeats": "De naam is dezelfde als die van vermelding {earlier}.",
     "stored_not_json": "De bewaarde tekst is geen geldige JSON.",
     "stored_shape": "Het veld {path} heeft niet de juiste vorm.",
     "stored_not_custom": "“{id}” is geen eigen object.",
     "stored_no_coordinates": "“{id}” heeft geen coördinaten.",
     "stored_invalid": "“{id}” is niet geldig. {reason}",
-    "stored_id_mismatch": "De id “{id}” hoort niet bij de naam “{name}”.",
+    "stored_id_mismatch": "Het id “{id}” hoort niet bij de naam “{name}”.",
     "stored_twice": "“{id}” komt twee keer voor.",
     "name_required": "Vul een naam in.",
     "description_too_long": "De beschrijving mag hoogstens {max} tekens lang zijn (nu {length}).",
@@ -489,11 +532,11 @@
       "beam_width": "De bundelbreedte moet tussen {min}° en {max}° liggen."
     },
     "site_name_required": "Geef de locatie een naam.",
-    "latitude_range": "De breedte moet tussen −90 en 90 liggen.",
-    "longitude_range": "De lengte moet tussen −180 en 180 liggen.",
+    "latitude_range": "De breedtegraad moet tussen −90 en 90 liggen.",
+    "longitude_range": "De lengtegraad moet tussen −180 en 180 liggen.",
     "site_elevation_range": "De hoogte boven zeeniveau moet tussen {min} en {max} meter liggen.",
     "object_exists": "Er bestaat al een object met deze naam.",
-    "object_not_found": "Er is geen object met de id “{id}”.",
+    "object_not_found": "Er is geen object met het id “{id}”.",
     "object_builtin": "Objecten die bij de app horen, kun je niet verwijderen.",
     "stored_unreadable": "De eigen objecten in deze browser kunnen niet worden gelezen.",
     "storage_refused": "De browser weigerde zijn opslag te wijzigen.",
@@ -517,9 +560,11 @@
     },
     "calculation_input": {
       "number_range": {
-        "lat": "De breedte moet tussen {min}° en {max}° liggen.",
-        "lon": "De lengte moet tussen {min}° en {max}° liggen.",
+        "lat": "De breedtegraad moet tussen {min}° en {max}° liggen.",
+        "lon": "De lengtegraad moet tussen {min}° en {max}° liggen.",
         "min_alt": "De minimumhoogte moet tussen {min}° en {max}° liggen.",
+        "elevation": "De elevatie van de schotels moet tussen {min}° en {max}° liggen.",
+        "beam_width": "De bundelbreedte moet tussen {min}° en {max}° liggen.",
         "hours": "Het tijdvenster moet tussen {min} en {max} uur lang zijn."
       },
       "elevation_not_finite": "De hoogte van het station moet een getal zijn.",
@@ -558,18 +603,18 @@
       "omega-nebula": "Omeganevel",
       "swan-nebula": "Zwaannevel",
       "jellyfish-nebula": "Kwalnevel",
-      "andromeda-galaxy": "Andromedanevel",
-      "triangulum-galaxy": "Driehoeknevel"
+      "andromeda-galaxy": "Andromedastelsel",
+      "triangulum-galaxy": "Driehoekstelsel"
     },
     "descriptions": {
       "cas-a": "Jonge supernovarest, de helderste radiobron buiten het zonnestelsel op meter- en decimetergolflengten; verzwakt met ongeveer 0,6 % per jaar.",
       "cyg-a": "Het schoolvoorbeeld van een krachtig radiostelsel met twee lobben, bij z = 0,056.",
       "tau-a": "Krabnevel, de rest van de supernova van 1054, aangedreven door de Krabpulsar (PSR B0531+21).",
-      "vir-a": "Het elliptische reuzenstelsel M87 met zijn straalstroom, in het hart van de Virgocluster.",
+      "vir-a": "Het elliptische reuzenstelsel M87 met zijn jet, in het hart van de Virgocluster.",
       "3c-273": "De eerste quasar die als zodanig werd herkend (z = 0,158); de fluxdichtheid is veranderlijk.",
       "sgr-a": "Centrum van de Melkweg. De compacte bron Sgr A* is ongeveer 1 Jy sterk en veranderlijk; het omringende Sgr A-complex is in een brede bundel veel helderder.",
       "ori-a": "Orionnevel, het dichtstbijzijnde heldere H II-gebied; thermische straling.",
-      "her-a": "Radiostelsel met ongewoon heldere straalstromen en ringvormige lobben.",
+      "her-a": "Radiostelsel met ongewoon heldere jets en ringvormige lobben.",
       "hya-a": "Radiostelsel in het centrum van de Hydra A-cluster (Abell 780).",
       "cen-a": "Het dichtstbijzijnde radiostelsel; de lobben strekken zich over ongeveer 8 graden uit, zodat de gemeten fluxdichtheid sterk van de bundel afhangt.",
       "for-a": "Het radiostelsel NGC 1316, met twee grote, diffuse lobben van ongeveer 1 graad groot.",
@@ -596,18 +641,18 @@
       "rosette": "Groot ringvormig H II-gebied, meer dan 1 graad groot, rond de sterrenhoop NGC 2244.",
       "tycho": "Schilvormige rest van de type Ia-supernova die Tycho Brahe in 1572 waarnam.",
       "kepler": "Rest van de supernova van 1604, de laatste die in de Melkweg is gezien.",
-      "ic-443": "Supernovarest van 45 boogminuten groot, in wisselwerking met een moleculaire wolk in Tweelingen.",
+      "ic-443": "Supernovarest van 45 boogminuten groot, in wisselwerking met een moleculaire wolk in het sterrenbeeld Tweelingen.",
       "vela": "Pulsar met een periode van 89 ms (gemiddeld ongeveer 1 Jy) in de pulsarwindnevel Vela X en de 8 graden grote Velasupernovarest.",
       "psr-b0329-54": "Helderste pulsar van de noordelijke hemel, periode 0,714 s.",
-      "m31": "Andromedanevel; de continuümstraling is over een schijf van 3 graden verspreid, en het stelsel is een klassiek doelwit voor de 21 cm-waterstoflijn.",
-      "m33": "Driehoeknevel; zwak in het continuüm, maar een goed doelwit voor de 21 cm-waterstoflijn.",
+      "m31": "Andromedastelsel; de continuümstraling is over een schijf van 3 graden verspreid, en het stelsel is een klassiek doelwit voor de 21 cm-waterstoflijn.",
+      "m33": "Driehoekstelsel; zwak in het continuüm, maar een goed doelwit voor de 21 cm-waterstoflijn.",
       "ngc-7027": "Jonge, compacte planetaire nevel; ijkbron op centimetergolflengten, waar hij veel helderder is.",
       "sun": "Veruit de sterkste radiobron aan de hemel; de rustige Zon is bij 1,4 GHz al goed voor zo'n miljoen jansky, en uitbarstingen kunnen veel sterker zijn.",
       "moon": "Thermische straling van het maanoppervlak (ongeveer 220 K), ruwweg duizend jansky bij 1,4 GHz; een nuttige uitgebreide ijkbron.",
       "mercury": "Zwakke thermische bron, aan de hemel altijd dicht bij de Zon.",
       "venus": "Thermische straling van de hete onderste atmosfeer; enkele jansky op centimetergolflengten rond de benedenconjunctie.",
       "mars": "Zwakke thermische bron, gebruikt als ijkbron op millimetergolflengten.",
-      "jupiter": "Hevige uitbarstingen op decametergolflengten, onder 40 MHz (verband met Io), en synchrotronstraling van de stralingsgordels, enkele jansky op decimetergolflengten.",
+      "jupiter": "Hevige uitbarstingen op decametergolflengten, onder 40 MHz (samenhangend met Io), en synchrotronstraling van de stralingsgordels, enkele jansky op decimetergolflengten.",
       "saturn": "Zwakke thermische bron van ongeveer een jansky op centimetergolflengten.",
       "uranus": "Zeer zwakke thermische bron; ijkbron op millimetergolflengten.",
       "neptune": "Zeer zwakke thermische bron; ijkbron op millimetergolflengten."

@@ -78,6 +78,10 @@ describe('newCustomObject', () => {
     expect(refusal(newObject({ description: 'd'.repeat(DESCRIPTION_MAX_CHARS + 1) }))).toEqual({ code: 'object_description_length', max: 500 });
   });
 
+  it.each(['sun', 'moon', 'planet'] as const)('refuses the kind "%s", which has no fixed coordinates', (kind) => {
+    expect(refusal(newObject({ kind }))).toEqual({ code: 'object_kind_moving' });
+  });
+
   it('counts characters, not UTF-16 units', () => {
     expect(characterCount('a😀b')).toBe(3);
     expect(newCustomObject(newObject({ name: `a${'😀'.repeat(NAME_MAX_CHARS - 1)}` })).id).toBe('custom-a');

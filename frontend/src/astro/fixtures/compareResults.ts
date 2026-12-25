@@ -36,6 +36,10 @@ const QUANTITIES: ReadonlyMap<string, Quantity> = new Map([
   ['az_deg', CIRCULAR_ANGLE],
   ['hour_angle_deg', CIRCULAR_ANGLE],
   ['transit_alt_deg', ANGLE],
+  ['transit_az_deg', CIRCULAR_ANGLE],
+  ['lower_transit_alt_deg', ANGLE],
+  ['lower_transit_az_deg', CIRCULAR_ANGLE],
+  ['offset_deg', ANGLE],
   ['max_alt_deg', ANGLE],
   ['lst_hours', SIDEREAL_HOURS],
 ]);
@@ -48,6 +52,9 @@ const TIME_FIELDS: ReadonlySet<string> = new Set([
   'start',
   'end',
   'next_transit',
+  'next_lower_transit',
+  'entry',
+  'exit',
   'next_rise',
   'next_set',
 ]);

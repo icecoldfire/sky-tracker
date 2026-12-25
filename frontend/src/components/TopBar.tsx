@@ -1,8 +1,9 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { INSTRUMENT } from '../catalog/site';
 import type { Clock } from '../hooks/useNow';
 import { useI18n } from '../i18n/context';
 import type { TimeZoneMode } from '../lib/format';
+import type { SaveResult } from '../lib/settingStorage';
 import type { SiteOverride } from '../lib/siteStorage';
 import { LanguageSwitch } from './LanguageSwitch';
 import { SiteEditor } from './SiteEditor';
@@ -17,21 +18,38 @@ interface TopBarProps {
   /** The location in use: the user's own, else the station. */
   site: SiteOverride;
   siteOverridden: boolean;
+  /** Whether the browser kept the location when it was last saved. */
+  siteStored: boolean;
   onSiteSave: (site: SiteOverride) => void;
   onSiteReset: () => void;
   tz: TimeZoneMode;
   /** Name of the browser's zone, e.g. "CET". */
   localZoneName: string;
   onTzChange: (tz: TimeZoneMode) => void;
+  onThemeSave: (result: SaveResult) => void;
 }
 
 /** The bar across the top: what this is, where the station is, what time it is there. */
-export function TopBar({ clock, site, siteOverridden, onSiteSave, onSiteReset, tz, localZoneName, onTzChange }: TopBarProps) {
-  const { t, rich, format } = useI18n();
+export function TopBar({
+  clock,
+  site,
+  siteOverridden,
+  siteStored,
+  onSiteSave,
+  onSiteReset,
+  tz,
+  localZoneName,
+  onTzChange,
+  onThemeSave,
+}: TopBarProps) {
+  const { t, format } = useI18n();
   const id = useId();
   const [editingSite, setEditingSite] = useState(false);
+  const changeRef = useRef<HTMLButtonElement>(null);
+  /** Closes the editor from within: the focus goes back to the button that opened it. */
   const closeEditor = () => {
     setEditingSite(false);
+    changeRef.current?.focus();
   };
 
   return (
@@ -56,6 +74,7 @@ export function TopBar({ clock, site, siteOverridden, onSiteSave, onSiteReset, t
             )}
           </p>
           <button
+            ref={changeRef}
             type="button"
             className="topbar__change"
             aria-expanded={editingSite}
@@ -64,7 +83,7 @@ export function TopBar({ clock, site, siteOverridden, onSiteSave, onSiteReset, t
               setEditingSite((open) => !open);
             }}
           >
-            {rich('topBar.change', {}, { hidden: (text) => <span className="visually-hidden">{text}</span> })}
+            {t('topBar.change')}
           </button>
         </div>
 
@@ -99,7 +118,7 @@ export function TopBar({ clock, site, siteOverridden, onSiteSave, onSiteReset, t
             </div>
           </fieldset>
           <LanguageSwitch />
-          <ThemeSwitch />
+          <ThemeSwitch onSave={onThemeSave} />
         </div>
       </div>
 
@@ -108,6 +127,7 @@ export function TopBar({ clock, site, siteOverridden, onSiteSave, onSiteReset, t
           <SiteEditor
             initial={site}
             overridden={siteOverridden}
+            stored={siteStored}
             onSave={(next) => {
               onSiteSave(next);
               closeEditor();

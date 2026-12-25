@@ -1,5 +1,5 @@
 import { searchTerms } from '../i18n/catalogText';
-import type { ObjectKind, Pass, Position, SkyObject } from '../model/types';
+import type { ObjectKind, Pass, Position, SkyObject, WindowCulmination } from '../model/types';
 
 export interface Filters {
   /** Free text over all names, in every language of the app (case/diacritic/space-insensitive). */
@@ -66,6 +66,22 @@ export function filterPositions(positions: readonly Position[], f: Filters): Pos
 /** A pass only exists for objects that reach min altitude, so `reachableOnly` is a no-op here. */
 export function filterPasses(passes: readonly Pass[], f: Filters): Pass[] {
   return passes.filter((p) => matchesObject(p.object, f));
+}
+
+/**
+ * The culminations of the objects that pass the filters. They include crossings of the beam below
+ * the minimum altitude, so `reachableOnly` leaves out the objects whose position says they never
+ * reach it.
+ */
+export function filterCulminations(
+  culminations: readonly WindowCulmination[],
+  positions: readonly Position[],
+  f: Filters,
+): WindowCulmination[] {
+  const outOfReach = new Set(
+    f.reachableOnly ? positions.filter((p) => p.visibility === 'never').map((p) => p.object.id) : [],
+  );
+  return culminations.filter((c) => matchesObject(c.object, f) && !outOfReach.has(c.object.id));
 }
 
 export type SortKey =

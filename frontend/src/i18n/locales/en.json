@@ -16,7 +16,7 @@
     "station": "Station",
     "stationName": "Urania interferometer",
     "instrument": "{frequency} MHz · baseline {wavelengths} wavelengths east–west",
-    "change": "Change <hidden>location</hidden>",
+    "change": "Change location",
     "showTimesIn": "Show times in",
     "localTime": "Local time ({zone})",
     "utc": "UTC",
@@ -38,7 +38,13 @@
     "latitude": "Latitude (° north)",
     "longitude": "Longitude (° east)",
     "elevation": "Height above sea level (m)",
+    "notNumber": {
+      "latitude": "Latitude must be a number of degrees.",
+      "longitude": "Longitude must be a number of degrees.",
+      "elevation": "Height above sea level must be a number of metres."
+    },
     "stored": "Saved in this browser only.",
+    "notStored": "The browser did not save this location: it is used until the page is closed.",
     "save": "Save location",
     "reset": "Reset to the station"
   },
@@ -51,8 +57,9 @@
       "dayForward": { "text": "+ 1 d", "name": "One day later" },
       "weekForward": { "text": "+ 1 wk", "name": "One week later" }
     },
-    "live": "Live: follows the clock, refreshes every minute",
+    "live": "Live: follows the clock, refreshes every {seconds} s",
     "fixed": "Fixed time: not following the clock",
+    "comesTwice": "The clock shows this time twice that night, because summer time ends. This is the first; to plan for the second, show times in UTC.",
     "window": "Window"
   },
   "pointing": {
@@ -65,7 +72,7 @@
     "north": "North",
     "beamWidth": "Beam width (HPBW)",
     "declination": "Pointing at declination <value>{declination}</value>",
-    "help": "Elevation {minElevation}–{maxElevation}° in steps of {step}°; beam width {minWidth}–{maxWidth}°. For a dish of diameter D at 21 cm the beam is about 70° × {wavelength} m / D ({diameter} m → {exampleWidth}).",
+    "help": "Elevation {minElevation}–{maxElevation}° in steps of {step}°; beam width {minWidth}–{maxWidth}°. For a dish of diameter D at {wavelengthCm} cm the beam is about {factor}° × {wavelength} m / D ({diameter} m → {exampleWidth}).",
     "off": "Off: every transit is listed. Switch on to see what drifts through the beam of the fixed dishes.",
     "summary": {
       "south": "dishes at {elevation} south (declination {declination}), beam {width}",
@@ -93,8 +100,8 @@
     "stationTitle": "Sky over Urania interferometer",
     "above": "<up>{up}</up> of {total} above {limit}",
     "crossBeam": {
-      "one": "<beam>{count}</beam> crosses the beam in {window}",
-      "other": "<beam>{count}</beam> cross the beam in {window}"
+      "one": "<beam>{count}</beam> object in the beam within {window}",
+      "other": "<beam>{count}</beam> objects in the beam within {window}"
     }
   },
   "dome": {
@@ -114,14 +121,20 @@
     "belowLimit": "below minimum altitude",
     "empty": "Nothing above the horizon matches the filters.",
     "legendFilled": "Filled: at or above the minimum altitude",
-    "legendOutlined": "Dashed outline: above the horizon, below the limit",
+    "legendOutlined": "Dashed outline: above the horizon, below the minimum altitude",
     "legendBeam": "Beam of the dishes ({width} wide); a source inside it is drawn in the beam colour"
   },
   "playback": {
     "title": "Time animation",
     "toStart": "Back to start",
-    "stepBack": "Step back 10 minutes",
-    "stepForward": "Step forward 10 minutes",
+    "stepBack": {
+      "one": "Step back {count} minute",
+      "other": "Step back {count} minutes"
+    },
+    "stepForward": {
+      "one": "Step forward {count} minute",
+      "other": "Step forward {count} minutes"
+    },
     "play": "Play",
     "pause": "Pause",
     "lst": "LST {time}",
@@ -144,13 +157,22 @@
   "beam": {
     "stays": "stays in the beam",
     "crosses": "crosses the beam",
+    "current": "in the beam now, until {time}",
     "misses": "misses the beam",
+    "belowLimit": "below your minimum altitude",
+    "beganBefore": "began before the window",
+    "continuesAfter": "continues beyond the window",
+    "offset": {
+      "higher": "{offset} higher",
+      "lower": "{offset} lower",
+      "across_zenith": "{offset} across the zenith"
+    },
     "headline": "Through the beam · next {window}",
     "empty": "Nothing crosses the beam in this window. Try a wider beam, another dish elevation or a longer window.",
     "transit": "{kind} · transit <num>{time}</num> at <num>{altitude}</num>",
     "lowerCulmination": "{kind} · lower culmination <num>{time}</num> at <num>{altitude}</num>",
-    "offCentre": "{offset} off centre",
-    "offCentreDuration": "{offset} off centre · {duration}"
+    "offCentre": "off centre: {offset}",
+    "offCentreDuration": "off centre: {offset} · {duration}"
   },
   "transits": {
     "headline": "Next transits · next {window}",
@@ -180,7 +202,8 @@
     "always": "always up",
     "until": "until {time}",
     "from": "from {time}",
-    "description": "{name}, above the limit: {span}; {details}.",
+    "description": "{name}, above the minimum altitude: {span}; {details}.",
+    "beamOnly": "{name}: {details}.",
     "noTransit": "no transit in this stretch, highest {altitude}",
     "transitAt": "transit {time} at {altitude}",
     "lowerCulminationAt": "lower culmination {time} at {altitude}",
@@ -188,7 +211,7 @@
     "hint": "Point at a row, or focus its name, for the exact times.",
     "legendBar": "above minimum altitude, tick = transit",
     "legendOpen": "pointed end = continues beyond the window",
-    "legendBeam": "marked stretch = in the beam",
+    "legendBeam": "marked stretch = in the beam, also below the minimum altitude",
     "legendCursor": "animated time",
     "legendCursorDrag": "animated time; drag along the time axis to move it"
   },
@@ -213,17 +236,23 @@
     "never": "never above {limit}",
     "rises": "rises {time}",
     "sets": "sets {time}",
-    "noRise": "no rise within the next 30 days",
-    "noSet": "no set within the next 30 days"
+    "noRise": {
+      "one": "no rise within the next {count} day",
+      "other": "no rise within the next {count} days"
+    },
+    "noSet": {
+      "one": "no set within the next {count} day",
+      "other": "no set within the next {count} days"
+    }
   },
   "schedule": {
     "title": "Transit schedule",
     "context": "{site} · {from} to {to} {zone} · transits above {limit}",
-    "contextBeam": "{site} · {from} to {to} {zone} · transits above {limit} · {beam}",
+    "contextBeam": "{site} · {from} to {to} {zone} · transits above {limit} and everything in the beam · {beam}",
     "print": "Print schedule",
     "crossBeam": {
-      "one": "{crossing} of {count} transit crosses the beam",
-      "other": "{crossing} of {count} transits cross the beam"
+      "one": "{crossing} of {count} meridian passage is in the beam",
+      "other": "{crossing} of {count} meridian passages are in the beam"
     },
     "showAll": "Show all transits",
     "empty": "No transits above the minimum altitude in this window.",
@@ -236,7 +265,8 @@
     "south": "south",
     "north": "north",
     "lowerCulmination": "lower culmination",
-    "aboveLimit": "Above limit",
+    "aboveLimit": "Above minimum altitude",
+    "outsideWindow": "outside the window",
     "offset": "Offset",
     "inBeam": "In beam",
     "passed": "passed"
@@ -258,22 +288,25 @@
     "fluxUnknown": "unknown or variable",
     "now": "Now",
     "place": "alt {altitude}, az {azimuth} {compass}",
-    "placeLow": "alt {altitude}, az {azimuth} {compass} (below limit)",
+    "placeLow": "alt {altitude}, az {azimuth} {compass} (below minimum altitude)",
     "meridian": "Meridian",
     "above": "Above {limit}",
     "always": "always above {limit}",
     "never": "never above {limit}",
     "riseThenSet": "rises <rise>{rise}</rise>, sets <set>{set}</set>",
     "setThenRise": "sets <set>{set}</set>, rises <rise>{rise}</rise>",
-    "notWithin30Days": "not within the next 30 days",
+    "notWithinDays": {
+      "one": "not within the next {count} day",
+      "other": "not within the next {count} days"
+    },
     "pointing": "Dish pointing",
     "neverRises": "This source never rises above the horizon at this location.",
     "pointingOff": "Dish pointing is off.",
     "beamTransit": "Next transit",
     "beamLowerCulmination": "Next lower culmination",
+    "beamTransitCurrent": "Current transit",
+    "beamLowerCulminationCurrent": "Current lower culmination",
     "beamOffset": "Offset from beam centre",
-    "offsetNorth": "{offset} <unit>north</unit>",
-    "offsetSouth": "{offset} <unit>south</unit>",
     "inBeam": "In beam",
     "point": "Point dishes at this source",
     "centred": "The dishes are centred on this transit.",
@@ -286,8 +319,11 @@
       "south": "Sets the dishes to {elevation} south, for the lower culmination; the beam width stays {width}.",
       "north": "Sets the dishes to {elevation} north, for the lower culmination; the beam width stays {width}."
     },
-    "chartRegion": "Altitude over the next 24 hours",
-    "chartTitle": "Altitude, next 24 h",
+    "chartRegion": {
+      "one": "Altitude over the next {count} hour",
+      "other": "Altitude over the next {count} hours"
+    },
+    "chartTitle": "Altitude, next {window}",
     "deleteRegion": "Delete custom object",
     "delete": "Delete this custom object",
     "deleteFailed": "Could not delete the object",
@@ -299,10 +335,10 @@
   "chart": {
     "empty": "The track has no points.",
     "summary": "Altitude of {name} from {from} to {to} {zone}: highest {altitude} at {time}.",
-    "summaryLow": "Altitude of {name} from {from} to {to} {zone}: highest {altitude} at {time}, never reaching the {limit} limit.",
+    "summaryLow": "Altitude of {name} from {from} to {to} {zone}: highest {altitude} at {time}, never reaching the minimum altitude of {limit}.",
     "minimum": "min {limit}",
     "now": "now",
-    "caption": "Altitude over the next 24 h ({zone}). Shaded: at or above {limit}. Marker: highest point (transit)."
+    "caption": "Altitude over the next {window} ({zone}). Shaded: at or above {limit}. Marker: highest point (transit)."
   },
   "objects": {
     "addTitle": "Add an object",
@@ -365,6 +401,8 @@
     "unavailable": "Custom objects cannot be saved in this browser",
     "unavailableNote": "The browser gives this page no storage. Objects you add are kept until the page is closed; use “Import or export” to save them to a file.",
     "browserSays": "The browser says: {detail}",
+    "settingsNotSaved": "Not saved in this browser: {settings}",
+    "settingsNotSavedNote": "What you chose is used until the page is closed.",
     "unreadable": "The custom objects stored in this browser cannot be read",
     "unreadableNote": "The stored data is damaged. It has been left as it is. No object can be added until it is discarded; download it first if you want to repair it by hand.",
     "download": "Download the stored data",
@@ -389,6 +427,10 @@
       "failed": "Could not work out the passes",
       "updateFailed": "Could not update the passes",
       "showing": "Showing the window starting {time}."
+    },
+    "beam": {
+      "working": "Working out what is in the beam…",
+      "failed": "Could not work out what is in the beam"
     },
     "track": {
       "working": "Working out the altitude track…",
@@ -444,6 +486,7 @@
     "object_name_no_letter": "The name must contain a letter (a–z) or a digit.",
     "object_ra_range": "The right ascension must be at least 0° and less than 360°.",
     "object_dec_range": "The declination must be between −90° and +90°.",
+    "object_kind_moving": "An object with fixed coordinates cannot be the Sun, the Moon or a planet.",
     "object_flux_invalid": "The flux must be a number of Jy that is not negative.",
     "object_description_length": "The description can be at most {max} characters.",
     "entry_not_object": "This is not the description of an object.",
@@ -520,6 +563,8 @@
         "lat": "The latitude must be between {min}° and {max}°.",
         "lon": "The longitude must be between {min}° and {max}°.",
         "min_alt": "The minimum altitude must be between {min}° and {max}°.",
+        "elevation": "The elevation of the dishes must be between {min}° and {max}°.",
+        "beam_width": "The beam width must be between {min}° and {max}°.",
         "hours": "The window must be between {min} and {max} hours long."
       },
       "elevation_not_finite": "The height of the station must be a number.",

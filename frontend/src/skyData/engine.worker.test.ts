@@ -13,7 +13,7 @@ describe('the engine worker script', () => {
       kind: 'sky',
      
       objects: [],
-      params: { lat, lon: 4.581456, elevation_m: 9, min_alt: 20, time: '2026-12-24T18:00:00Z' },
+      params: { lat, lon: 4.581456, elevation_m: 9, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' },
     });
     const task: EngineTask = { id: 12, job: skyAt(51.190437) };
     dispatchEvent(new MessageEvent('message', { data: task }));

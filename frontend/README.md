@@ -13,16 +13,35 @@ at meridian passage, so the transit time and the transit altitude are the number
 
 - **Plan for** a moment: the date-time field is always in view; typing in it, or stepping a day or
   a week, fixes the page at that time, and **Now** returns to the live clock. The **window**
-  (12 h to 7 d) is the stretch the passes, the transit schedule and the animation cover.
+  (12 h to 7 d) is the stretch the passes, the transit schedule and the animation cover. Steps keep
+  to the clock time that was chosen, across changes of the clock too: 02:30 becomes 03:30 on the
+  night summer time skips it, and is 02:30 again a day further. A local time that comes twice, on
+  the night summer time ends, means the first of the two; the page says so, and with times shown in
+  UTC either can be chosen.
 - **Dish pointing**: set the elevation of the dishes (towards south or north) and the beam width
   (HPBW, about 70° × 0.211 m / D for a dish of diameter D). The page then shows the declination the
-  dishes point at, draws the beam on the sky dome, marks the in-beam stretch on the pass timeline,
+  dishes point at, draws the beam on the sky dome, marks the time in the beam on the pass timeline,
   heads the right-hand column with what goes **through the beam** next (time in the beam, transit,
-  offset from the beam centre, duration) and lists only those transits in the schedule ("Show all
+  offset from the beam centre, duration) and lists only those crossings in the schedule ("Show all
   transits" brings the rest back). With pointing off the headline list shows the next transits. A
-  source's detail panel can point the dishes at it. When the dishes point below the celestial pole,
-  what drifts through the beam is the *lower* culmination of the sources that never set: the page
-  then lists, marks and aims at those, and says so.
+  source's detail panel says when it is in the beam and can point the dishes at it. While the
+  crossings of a new pointing are worked out the page says so; it never shows those of the old one.
+  The rules, the same in the panel, the headlines, the schedule, the timeline and the counts:
+  - A crossing is listed when the source is above the horizon at some moment of it. One that
+    culminates below the minimum altitude is listed too, marked "below your minimum altitude"; the
+    minimum altitude decides about the passes and the transits, not about the beam.
+  - Every crossing that is under way at some moment of the window is listed, also when it culminates
+    before the window opens or after it closes; it is then marked "began before the window" or
+    "continues beyond the window". Until a source leaves the beam, the crossing in progress is shown,
+    and only then the next one.
+  - A source so close to the pole that it never leaves the beam is listed once.
+  - The line above the dome counts sources; the schedule counts meridian passages.
+  - When the dishes point below the celestial pole, what drifts through the beam is the *lower*
+    culmination of the sources that do not set: the page then lists, marks and aims at those, and
+    says so.
+  - The offset from the beam centre is "higher" or "lower" as seen from the ground, or "across the
+    zenith" when the source culminates on the other side of the zenith from the dishes. A culmination
+    exactly at the zenith counts as south.
 - **Time animation**: the bar under the dome plays the planned window. Play/pause, step back and
   forward by 10 minutes, back to start, a scrubber over the whole window, and four speeds (1 min,
   10 min, 1 h and 6 h of sky per second). The markers on the dome and the cursor on the pass
@@ -34,18 +53,18 @@ at meridian passage, so the transit time and the transit altitude are the number
   timeline scrubs as well. With "reduce motion" set in the system, nothing plays by itself and
   playback moves in one step a second instead of every frame.
 - **Show**: the minimum altitude, a search on name and alias, a minimum flux, and the kinds of
-  object. Kinds are told apart by the shape of their glyph, above and below the limit by filled
-  and outlined; amber is kept for the beam and what is in it.
-- **Add object** adds a source of your own; "Look up" fills in its coordinates by asking the CDS
-  name resolver in Strasbourg (Sesame/SIMBAD) straight from the browser; CDS may redirect the
+  object. Kinds are told apart by the shape of their glyph, above and below the minimum altitude by
+  filled and outlined; amber is kept for the beam and what is in it.
+- **Add object** adds a source of your own, at fixed coordinates (so not of the kinds Sun, Moon or
+  planet); "Look up" fills in its coordinates by asking the CDS name resolver in Strasbourg (Sesame/SIMBAD) straight from the browser; CDS may redirect the
   request to one of its mirror sites (at the time of writing the one at CfA Harvard). That lookup
   is the only request the app ever makes to another party, it is made only on that click, and it
   carries the name and nothing else; everything else works without a network.
 - **Import or export** writes the custom objects to a JSON file (`sky-tracker-custom-objects.json`,
   format `sky-tracker/custom-objects`) and reads such a file back: valid new entries are added, the
   rest is reported with the reason, and nothing existing is replaced.
-- **Print schedule** prints the transit schedule alone, headed by site, window, altitude limit and
-  the pointing in use; always black on white.
+- **Print schedule** prints the transit schedule alone, headed by site, window, minimum altitude
+  and the pointing in use; always black on white.
 - **Theme**: System, Light or Dark, in the top bar. System follows the colour scheme of the
   operating system as it changes.
 - **Language**: English or Dutch, in the top bar. Auto follows the languages the browser prefers.
@@ -54,11 +73,13 @@ at meridian passage, so the transit time and the transit altitude are the number
 - **Change** (next to the station) replaces the station by a place of your own: name, latitude,
   longitude and height above sea level.
 
-The beam maths is in `src/lib/beam.ts`. The offset from the beam centre is measured along the
-meridian and the beam is taken as a circle. The time in the beam follows from the cosine rule on
-the sphere, with the source turning around the pole at the sidereal rate, so it also holds close to
-the pole, where a source moves slowly along a strongly curved path. The Moon is about 3 % slower
-than the stars, so its in-beam times are a few per cent too short.
+The beam is taken as a circle with the beam width as its diameter. A source is in it while the angle
+between its apparent direction, as seen from the site, and the axis of the dishes is at most half the
+beam width. For a fixed source the entry and exit follow in closed form from the cosine rule on the
+sphere, also close to the pole, where a source moves slowly along a strongly curved path. For the
+Sun, the Moon and the planets they are searched for in the computed positions, to half a second, so
+that their own motion counts. This is the work of `src/astro/beamCrossings.ts`; the geometry of the
+pointing is in `src/astro/pointing.ts`.
 
 ## What is kept in the browser
 
@@ -72,8 +93,8 @@ All in `localStorage`, nothing anywhere else:
 | `sky-tracker.custom-objects.v1`| The objects you added                            |
 | `sky-tracker.theme.v1`         | Light or Dark; absent while the theme is System  |
 
-If the browser gives the page no storage, objects you add last until the page is closed, and the
-page says so; stored objects that cannot be read are never overwritten or removed without asking.
+If the browser gives the page no storage, or has no room left, the objects you add and the settings
+you change last until the page is closed, and the page says which; stored objects that cannot be read are never overwritten or removed without asking.
 
 ## Scripts
 
@@ -111,16 +132,20 @@ fonts (IBM Plex Sans and IBM Plex Mono, weights 400/500/600, latin and latin-ext
 ## Languages
 
 Every text the user sees or hears lives in `src/i18n/locales/en.json` and `nl.json`, grouped by
-part of the page; the components hold none. The layer around the files is small and in-house:
+part of the page; the components hold none, except the screen that says the app cannot start
+(`CrashScreen.tsx`), which must work without them. The layer around the files is small and in-house:
 
 - `{name}` stands for a value, `<name>…</name>` marks a fragment that is shown in its own way (a
   link, say). A message that depends on a number is an object with a text for each plural category
-  of `Intl.PluralRules`, chosen by the parameter `count`.
+  of `Intl.PluralRules`, chosen by the parameter `count`. Only a message with that parameter can
+  have plural forms. It must have them where English does, and may where English does not, for a
+  language that needs them.
 - `t('plan.dateTime', { zone })` gives a text, `rich(…)` one with marked fragments. The keys are
   typed from `en.json` and the parameters from `placeholders.ts`, so a wrong key or a forgotten
   parameter does not compile.
-- The files are checked when they are loaded (`messages.ts`) and by the tests: the same keys,
-  placeholders and marks in every language, all plural forms, no empty texts.
+- The files are checked when the page starts (`messages.ts`) and by the tests: the same keys,
+  placeholders and marks in every language, all plural forms, no empty texts. A faulty file does not
+  leave the page blank: it says which message is wrong.
 - Modules below the user interface never word an error. They say which one it is as data
   (`src/model/problem.ts`), and `problemText.ts` finds the sentence.
 
@@ -142,12 +167,13 @@ The words used for the astronomy in Dutch:
 | lower culmination        | onderste culminatie         |
 | transit schedule         | doorgangsschema             |
 | rise, set                | opkomst, ondergang          |
-| pass (above the limit)   | periode boven de grens      |
+| pass (above the minimum altitude) | periode boven de minimumhoogte |
 | minimum altitude         | minimumhoogte               |
 | window                   | tijdvenster                 |
 | dish, dish pointing      | schotel, richting van de schotels |
 | elevation (of a dish)    | elevatie                    |
 | beam, beam width         | bundel, bundelbreedte       |
+| across the zenith        | voorbij het zenit           |
 | flux density             | fluxdichtheid               |
 | calibrator               | ijkbron                     |
 | height above sea level   | hoogte boven zeeniveau      |
@@ -156,7 +182,8 @@ The words used for the astronomy in Dutch:
 
 ## Layout of the code
 
-- `src/astro/` — the astronomy: positions, rise/transit/set, passes (`service.ts` is the entry).
+- `src/astro/` — the astronomy: positions, rise/transit/set, passes, beam crossings
+  (`service.ts` is the entry).
 - `src/skyData/` — `SkyData`, the one interface the user interface gets its data through (sky,
   passes, tracks, positions, objects, lookup, import and export), with the React context that hands
   the implementation to the components. `localSkyData.ts` implements it on the catalogue, the
@@ -164,7 +191,8 @@ The words used for the astronomy in Dutch:
   Worker (`engineClient.ts`, `engine.worker.ts`, `runJob.ts`) behind a typed message protocol
   (`engine.ts`): one job at a time, jobs nobody waits for any more are never sent. The planetary
   series are therefore loaded by the worker only, and nothing blocks the page: a 7-day window
-  takes about 50 ms to work out, a sky about 25 ms, the positions for one animation frame 1 ms.
+  takes about 90 ms to work out with a pointing and 40 ms without, a sky about 30 ms, the positions
+  for one animation frame 1 ms.
   Tests run the same jobs in place (`directEngine.ts`).
 - `src/model/` — the shapes of the data that passes through `SkyData`.
 - `src/catalog/` — the built-in catalogue (`src/data/catalog.json` plus the Sun, the Moon and the
@@ -172,11 +200,12 @@ The words used for the astronomy in Dutch:
   export file format.
 - `src/lookup/` — the CDS Sesame name lookup.
 - `src/i18n/` — the language files and what puts them on the page (see [Languages](#languages)).
-- `src/lib/` — pure helpers: formatting, sexagesimal parsing, dome and timeline geometry, beam
-  geometry, filters, saved settings, the theme, and the playback (`playback.ts` is the state and
+- `src/lib/` — pure helpers: formatting, sexagesimal parsing, dome and timeline geometry, what
+  is in the beam now, filters, saved settings, the theme, and the playback (`playback.ts` is the state and
   its transitions, `playbackController.ts` adds the clock, with injectable animation frames).
 - `src/hooks/` — `useQuery` (a calculation with abort, retry and the last good answer),
-  `useAction`, `useNow`, `usePlayback`.
+  `useAction`, `useDeletions` (deletions that complete whatever is on the page), `useNow`,
+  `usePlayback`.
 - `src/components/` — one `.tsx` and one `.css` per component.
 - `src/styles/` — `tokens.css` (every colour, type size and spacing step; colours are written once
   as `light-dark(light, dark)`), `fonts.css` and `base.css`.
@@ -226,14 +255,17 @@ Everything is computed in `src/astro/`, mostly after J. Meeus, *Astronomical Alg
   grid points three hours apart, within 0.01″ of the direct computation), so that a scan does not
   re-evaluate the series thousands of times;
 - `events.ts` – rise/transit/set and passes: analytic for fixed sources, numerical (5-minute scan
-  plus bisection to under a second) for Sun, Moon and planets.
+  plus bisection to under a second) for Sun, Moon and planets;
+- `pointing.ts`, `beamCrossings.ts` – where the dishes point, and when something is in their beam:
+  analytic for fixed sources, numerical for Sun, Moon and planets.
 
 A pass lists **every** upper culmination inside it: a circumpolar source such as Cas A at Broechem
 has one per sidereal day of the window, and a pass clipped by the window before or after its
 culmination has none. It lists every **lower** culmination as well, which only a source that stays
-above the limit all day has: for a fixed source half a sidereal day from the upper one, at altitude
-dec + lat − 90° (north of the equator); for the Sun, the Moon and the planets found by the same
-numerical scan as the upper ones, their own motion included.
+above the minimum altitude all day has: for a fixed source half a sidereal day from the upper one,
+at altitude dec + lat − 90° (north of the equator); for the Sun, the Moon and the planets found by the same
+numerical scan as the upper ones, their own motion included. The side of the zenith is that of the
+computed azimuth at the culmination.
 
 ### Accuracy
 
@@ -274,13 +306,15 @@ Worst deviation from JPL Horizons (geocentric apparent RA/Dec) at ten epochs bet
 - The analytic rise/transit/set of fixed sources uses a constant sidereal rate.
 - The numerical scan samples every 5 minutes plus the culmination instants and refines to 0.5 s.
   It treats the culminations as the extremes of altitude, which is exact for fixed sources and off
-  by seconds for the Moon; a moving body that stays above (or below) the limit for less than that
+  by seconds for the Moon; a moving body that stays above (or below) the minimum altitude for less than that
   around a culmination can be missed.
 - For Sun, Moon and planets, "always up", "never up" and "rises and sets" describe the coming
   48 hours; a rise or set further away is searched for up to 30 days ahead and shown as "not
   within the next 30 days" beyond that.
-- A fixed source that only grazes the limit at culmination (within rounding) counts as never
+- A fixed source that only grazes the minimum altitude at culmination (within rounding) counts as never
   reaching it.
 - Built-in flux densities are approximate literature values (10–20 %), absent where a single
   number is not meaningful.
-- In-beam times assume the sidereal rate and a circular beam (see "What it does").
+- The beam is taken as a circle with a sharp edge.
+- The Sun, the Moon and the planets are looked for in the beam within an hour of their culmination;
+  their own motion shifts the moment they are nearest to the beam axis by minutes at most.

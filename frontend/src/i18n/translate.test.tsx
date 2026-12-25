@@ -40,8 +40,8 @@ describe('t', () => {
     expectTypeOf<ParametersOf<'plan.dateTime'>>().toEqualTypeOf<{ readonly zone: ParameterValue }>();
     expectTypeOf<ParametersOf<'objects.count'>>().toEqualTypeOf<{ readonly count: number }>();
     // A message with marks is for `rich` only: `t` would show the tags.
-    expectTypeOf<'topBar.change'>().toExtend<MarkedKey>();
-    expectTypeOf<'topBar.change'>().not.toExtend<PlainKey>();
+    expectTypeOf<'pointing.declination'>().toExtend<MarkedKey>();
+    expectTypeOf<'pointing.declination'>().not.toExtend<PlainKey>();
   });
 });
 
@@ -49,15 +49,16 @@ describe('rich', () => {
   const shown = (node: ReactNode) => render(<p>{node}</p>).container.innerHTML;
 
   it('hands each marked fragment to its own renderer in the words of the language', () => {
-    const marks = { hidden: (text: string) => <i>{text}</i> };
-    expect(shown(en.rich('topBar.change', {}, marks))).toBe('<p>Change <i>location</i></p>');
-    expect(shown(nl.rich('topBar.change', {}, marks))).toBe('<p>Wijzig <i>de locatie</i></p>');
+    const values = { declination: '+21.2°' };
+    const marks = { value: (text: string) => <i>{text}</i> };
+    expect(shown(en.rich('pointing.declination', values, marks))).toBe('<p>Pointing at declination <i>+21.2°</i></p>');
+    expect(shown(nl.rich('pointing.declination', values, marks))).toBe('<p>Gericht op declinatie <i>+21.2°</i></p>');
   });
 
   it('chooses plural forms too', () => {
     const marks = { beam: (text: string) => <b>{text}</b> };
-    expect(shown(en.rich('sky.crossBeam', { count: 1, window: '24 h' }, marks))).toBe('<p><b>1</b> crosses the beam in 24 h</p>');
-    expect(shown(nl.rich('sky.crossBeam', { count: 3, window: '24 u' }, marks))).toBe('<p><b>3</b> trekken door de bundel in 24 u</p>');
+    expect(shown(en.rich('sky.crossBeam', { count: 1, window: '24 h' }, marks))).toBe('<p><b>1</b> object in the beam within 24 h</p>');
+    expect(shown(nl.rich('sky.crossBeam', { count: 3, window: '24 u' }, marks))).toBe('<p><b>3</b> objecten in de bundel binnen 24 u</p>');
   });
 
   it('keeps a value that looks like a mark or a tag as text', () => {

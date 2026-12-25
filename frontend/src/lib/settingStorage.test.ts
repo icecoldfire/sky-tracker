@@ -18,18 +18,23 @@ describe('readSetting', () => {
 
 describe('writeSetting', () => {
   it('stores a value and removes it for null', () => {
-    writeSetting('k', 'v');
+    expect(writeSetting('k', 'v')).toEqual({ saved: true });
     expect(localStorage.getItem('k')).toBe('v');
-    writeSetting('k', null);
+    expect(writeSetting('k', null)).toEqual({ saved: true });
     expect(localStorage.getItem('k')).toBeNull();
   });
 
-  it('does not throw when the storage is blocked', () => {
+  it('says that the setting was not saved when the storage is full, and what the browser said', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
-    expect(() => {
-      writeSetting('k', 'v');
-    }).not.toThrow();
+    expect(writeSetting('k', 'v')).toEqual({ saved: false, detail: 'full' });
+  });
+
+  it('says so when a setting cannot be removed, also when the browser gives no reason', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('', 'SecurityError');
+    });
+    expect(writeSetting('k', null)).toEqual({ saved: false, detail: null });
   });
 });

@@ -40,11 +40,11 @@ describe.each(LOCALE_FILES)('the language file $language', ({ language, content 
     }
   });
 
-  it('has plural forms for the same messages, one for each category of its language', () => {
+  it('has plural forms at least where English has them, one for each category of its language', () => {
     const categories = [...new Intl.PluralRules(localeOf(messages)).resolvedOptions().pluralCategories].sort();
     for (const [key, message] of messages) {
-      const forms = typeof message === 'string' ? null : Object.keys(message).sort();
-      expect(forms, key).toEqual(typeof reference.get(key) === 'string' ? null : categories);
+      if (typeof message === 'string') expect(typeof reference.get(key), key).toBe('string');
+      else expect(Object.keys(message).sort(), key).toEqual(categories);
     }
   });
 
@@ -79,13 +79,31 @@ describe('parseMessages', () => {
     ['a missing placeholder', 'plan.dateTime', 'Date and time'],
     ['a misspelt placeholder', 'plan.dateTime', 'Date and time ({zoen})'],
     ['a placeholder where none belongs', 'common.close', 'Close {name}'],
-    ['a missing mark', 'detail.offsetNorth', '{offset} north'],
+    ['a missing mark', 'pointing.declination', 'Pointing at declination {declination}'],
     ['plural forms where one text belongs', 'common.close', { one: 'Close', other: 'Close' }],
     ['one text where plural forms belong', 'objects.count', 'There are {count} custom objects.'],
     ['a missing plural form', 'objects.count', { other: 'There are {count} custom objects.' }],
     ['a plural form the language does not have', 'objects.count', { one: '{count}', few: '{count}', other: '{count}' }],
   ])('refuses %s and names the message', (_, path, message) => {
     expect(() => parseMessages(withMessage(en, path, message))).toThrow(path);
+  });
+
+  describe('for a message with a count that is a single text in English', () => {
+    const path = 'transits.more';
+    const single = 'and {count} more in the <link>transit schedule</link>';
+    const reference = flattenMessages(withMessage(en, path, single));
+    const parsedWith = (message: unknown) => parseMessages(withMessage(en, path, message), reference).get(path);
+
+    it('accepts a single text, and plural forms where a language needs them', () => {
+      expect(parsedWith(single)).toBe(single);
+      const forms = { one: single, other: single };
+      expect(parsedWith(forms)).toEqual(forms);
+    });
+
+    it('wants the plural forms complete, and no others', () => {
+      expect(() => parsedWith({ other: single })).toThrow(path);
+      expect(() => parsedWith({ one: single, few: single, other: single })).toThrow(path);
+    });
   });
 
   it('refuses a file that is not an object', () => {

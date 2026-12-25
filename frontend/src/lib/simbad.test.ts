@@ -9,6 +9,10 @@ describe('kindFromSimbadType', () => {
     expect(kindFromSimbadType('HII')).toBe('hii_region');
   });
 
+  it('makes no suggestion for a planet, which an object with fixed coordinates cannot be', () => {
+    expect(kindFromSimbadType('Pl')).toBeNull();
+  });
+
   it('makes no suggestion for unknown or missing types', () => {
     expect(kindFromSimbadType('Star')).toBeNull();
     expect(kindFromSimbadType(null)).toBeNull();

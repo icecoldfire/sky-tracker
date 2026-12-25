@@ -1,8 +1,8 @@
 // The planned window drawn along an axis: bars, rows and ticks; and the schedule of its transits.
 
 import { HOURS_PER_DAY } from '../astro/time';
-import type { Pass, SkyObject, Transit } from '../model/types';
-import { MS_PER_DAY, MS_PER_HOUR } from './duration';
+import type { CulminationKind, Pass, SkyObject, Transit, WindowCulmination } from '../model/types';
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from './duration';
 import type { TimeZoneMode } from './format';
 
 /** Position of an instant inside [from, to] as a 0..1 fraction (unclamped; NaN-safe → 0). */
@@ -32,16 +32,23 @@ export function passGeometry(pass: Pass, fromMs: number, toMs: number): BarGeome
 interface TimelineRow {
   object: SkyObject;
   passes: Pass[];
-  /** Earliest transit in the window, ms since epoch; null when no pass contains a transit. */
+  /**
+   * Earliest transit of the passes, ms since epoch; without passes the earliest culmination from
+   * which the object is in the beam. Null when no pass contains a transit.
+   */
   firstTransitMs: number | null;
 }
 
 /**
  * Groups passes per object and orders the rows by the earliest transit in the window of any of
  * the object's passes. Objects whose passes contain no transit come last, ordered by first pass
- * start; ties fall back to the name.
+ * start; ties fall back to the name. An object that has no pass but does cross the beam, below the
+ * minimum altitude, has a row for that: `culminations` are those that matter for the beam.
  */
-export function buildTimelineRows(passes: readonly Pass[]): TimelineRow[] {
+export function buildTimelineRows(
+  passes: readonly Pass[],
+  culminations: readonly WindowCulmination[] = [],
+): TimelineRow[] {
   const byId = new Map<string, TimelineRow & { firstStartMs: number }>();
   for (const pass of passes) {
     const startMs = Date.parse(pass.start);
@@ -62,6 +69,12 @@ export function buildTimelineRows(passes: readonly Pass[]): TimelineRow[] {
     if (transitMs !== null && (row.firstTransitMs === null || transitMs < row.firstTransitMs)) {
       row.firstTransitMs = transitMs;
     }
+  }
+  for (const { object, transit, crossing } of culminations) {
+    if (crossing.kind === 'miss' || byId.has(object.id)) continue;
+    // They come in time order, so the first of an object is its earliest.
+    const transitMs = Date.parse(transit.time);
+    byId.set(object.id, { object, passes: [], firstTransitMs: transitMs, firstStartMs: transitMs });
   }
   return [...byId.values()]
     .sort((a, b) => {
@@ -87,9 +100,9 @@ export interface ScheduleEntry {
   object: SkyObject;
   transit: Transit;
   /** Whether the transit is the upper passage of the meridian or the one below the pole. */
-  culmination: 'upper' | 'lower';
-  /** The pass the transit belongs to. */
-  pass: Pass;
+  culmination: CulminationKind;
+  /** The pass the transit belongs to; null when it belongs to none in the window. */
+  pass: Pass | null;
 }
 
 /** Order of the schedule: by time, then by name. */
@@ -106,13 +119,18 @@ export function buildTransitSchedule(passes: readonly Pass[]): ScheduleEntry[] {
     .sort(compareEntries);
 }
 
-const LARGEST_TICK_STEP_H = 168;
-const TICK_STEPS_H = [1, 2, 3, 6, 12, 24, 48, 72, LARGEST_TICK_STEP_H] as const;
+/** Steps within a day; each divides it, so that every day has its ticks at the same hours. */
+const HOUR_STEPS = [1, 2, 3, 6, 12] as const;
 const DEFAULT_MAX_TICKS = 8;
 
-/** Tick step in hours that yields at most `maxTicks` ticks for the span. */
+/**
+ * Smallest tick step in hours, one of `HOUR_STEPS` or a whole number of days, that yields at most
+ * `maxTicks` ticks for the span wherever it starts. Both ends may carry a tick, so a span of n
+ * steps has room for n + 1.
+ */
 export function tickStepHours(spanMs: number, maxTicks = DEFAULT_MAX_TICKS): number {
-  return TICK_STEPS_H.find((step) => spanMs / (step * MS_PER_HOUR) <= maxTicks) ?? LARGEST_TICK_STEP_H;
+  const fits = (step: number): boolean => Math.floor(spanMs / (step * MS_PER_HOUR)) + 1 <= maxTicks;
+  return HOUR_STEPS.find(fits) ?? (Math.floor(spanMs / MS_PER_DAY / maxTicks) + 1) * HOURS_PER_DAY;
 }
 
 export interface AxisTick {
@@ -132,21 +150,39 @@ function calendarDay(timeMs: number, tz: TimeZoneMode): number {
 }
 
 /**
- * The instant the clock reads `hour` on a calendar day, or null when it skips that hour because
- * summer time starts. Hour 0 always gives an instant, the start of the day. An hour that comes
- * twice, when summer time ends, gives the first.
+ * The instant of a round `hour` on a calendar day, or null when the clock skips it because summer
+ * time starts. Hour 0 stands for the start of the day: where the clock goes forward at midnight
+ * that is the instant it reads 01:00, which is then not given again for hour 1. An hour that
+ * comes twice, when summer time ends, gives the first.
  */
 function clockHour(day: number, hour: number, tz: TimeZoneMode): number | null {
   const date = new Date(day * MS_PER_DAY);
   const [year, month, dayOfMonth] = [date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()];
   if (tz === 'utc') return Date.UTC(year, month, dayOfMonth, hour);
+  const dayStart = new Date(year, month, dayOfMonth);
+  // A place that changes sides of the date line skips a whole day: it has no start and no hours.
+  if (dayStart.getDate() !== dayOfMonth) return null;
+  if (hour === 0) return dayStart.getTime();
   const local = new Date(year, month, dayOfMonth, hour);
-  return hour === 0 || local.getHours() === hour ? local.getTime() : null;
+  const exists = local.getHours() === hour && local.getMinutes() === 0;
+  return exists && local.getTime() > dayStart.getTime() ? local.getTime() : null;
+}
+
+/**
+ * The time from `fromMs` to `toMs`, with what the clock skips in between counted in: a night in
+ * which summer time starts has an hour less, but as many round hours to mark. A change at `fromMs`
+ * itself counts, because the start of the day may be there.
+ */
+function spanOnClock(fromMs: number, toMs: number, tz: TimeZoneMode): number {
+  if (tz === 'utc') return toMs - fromMs;
+  const skippedMinutes = new Date(fromMs - 1).getTimezoneOffset() - new Date(toMs).getTimezoneOffset();
+  return toMs - fromMs + Math.max(0, skippedMinutes) * MS_PER_MINUTE;
 }
 
 /**
  * Ticks inside [from, to] at round clock hours of the zone, taken from the calendar day by day, so
- * that they stay on round hours and on midnight across a change to or from summer time.
+ * that they stay on round hours and on midnight across a change to or from summer time. There are at
+ * most `maxTicks`, in order and each at an instant of its own.
  */
 export function axisTicks(
   fromMs: number,
@@ -155,7 +191,7 @@ export function axisTicks(
   maxTicks = DEFAULT_MAX_TICKS,
 ): AxisTick[] {
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) return [];
-  const stepHours = tickStepHours(toMs - fromMs, maxTicks);
+  const stepHours = tickStepHours(spanOnClock(fromMs, toMs, tz), maxTicks);
   const stepDays = Math.max(1, stepHours / HOURS_PER_DAY);
   const ticks: AxisTick[] = [];
   for (let day = calendarDay(fromMs, tz); day <= calendarDay(toMs, tz); day++) {

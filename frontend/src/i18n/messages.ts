@@ -1,6 +1,7 @@
-// Reading the language files. Every file is checked when it is loaded: it must have the same
-// messages as the English one, each with the placeholders and marks listed in `placeholders.ts` and
-// with the plural forms its language needs. A faulty file is an error that names the message.
+// Reading the language files. Every file is checked when it is first used, which for all of them is
+// when the page starts: it must have the same messages as the English one, each with the
+// placeholders and marks listed in `placeholders.ts` and with the plural forms its language needs.
+// A faulty file is an error that names the message.
 
 import { isRecord, record, ShapeError, string } from '../lib/shape';
 import en from './locales/en.json';
@@ -63,11 +64,19 @@ function checkNames(found: readonly string[], listed: readonly string[] | undefi
   }
 }
 
+/** The parameter that chooses the plural form. */
+const COUNT = 'count';
+
+/**
+ * Checks that a message has plural forms where it may and must:
+ * - without the parameter `count` it is a single text, as nothing could choose between forms;
+ * - with it, it may have plural forms, also where English does with a single text, and must have
+ *   them where English has;
+ * - plural forms are complete: one for each category of the language, and no others.
+ */
 function checkPluralForms(message: Message, reference: Message, categories: readonly string[], path: string): void {
-  if (typeof reference === 'string') {
-    if (typeof message !== 'string') throw new ShapeError(path, 'a single text', message);
-    return;
-  }
+  if (typeof message === 'string' && typeof reference === 'string') return;
+  if (PARAMETER_LISTS.get(path)?.includes(COUNT) !== true) throw new ShapeError(path, 'a single text', message);
   const found = typeof message === 'string' ? [] : Object.keys(message).sort();
   if (found.join() !== [...categories].sort().join()) {
     throw new ShapeError(path, `an object with the plural forms ${categories.join()}`, found.join());
@@ -75,12 +84,12 @@ function checkPluralForms(message: Message, reference: Message, categories: read
 }
 
 /**
- * The messages of a language file.
+ * The messages of a language file. `reference` has the messages of the English one, which every
+ * language must have.
  *
  * @throws ShapeError naming the message that is missing, superfluous or not as it should be.
  */
-export function parseMessages(content: unknown): Messages {
-  const reference = flattenMessages(en);
+export function parseMessages(content: unknown, reference: Messages = flattenMessages(en)): Messages {
   const messages = flattenMessages(content);
   for (const key of messages.keys()) {
     if (!reference.has(key)) throw new ShapeError(key, 'absent', messages.get(key));
@@ -99,13 +108,20 @@ export function parseMessages(content: unknown): Messages {
   return messages;
 }
 
-const MESSAGES = new Map<Language, Messages>(
-  LOCALE_FILES.map(({ language, content }) => [language, parseMessages(content)]),
-);
+const parsed = new Map<Language, Messages>();
 
-/** The messages of one of the app's languages. */
+/**
+ * The messages of one of the app's languages.
+ *
+ * @throws ShapeError when its file is faulty. That happens here and not when this module is loaded,
+ * so that the page is there to say so.
+ */
 export function messagesOf(language: Language): Messages {
-  const messages = MESSAGES.get(language);
-  if (messages === undefined) throw new Error(`no messages for the language "${language}"`);
+  const known = parsed.get(language);
+  if (known !== undefined) return known;
+  const file = LOCALE_FILES.find((each) => each.language === language);
+  if (file === undefined) throw new Error(`no messages for the language "${language}"`);
+  const messages = parseMessages(file.content);
+  parsed.set(language, messages);
   return messages;
 }

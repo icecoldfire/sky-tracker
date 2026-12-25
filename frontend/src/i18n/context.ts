@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { I18n } from './i18n';
+import type { SaveResult } from '../lib/settingStorage';
 import type { LanguageChoice } from './languages';
 
 export interface LanguageSetting {
@@ -7,6 +8,8 @@ export interface LanguageSetting {
   /** What the user chose, which may be to follow the browser. */
   readonly choice: LanguageChoice;
   readonly choose: (choice: LanguageChoice) => void;
+  /** Whether the browser kept the last choice. */
+  readonly choiceSaved: SaveResult;
 }
 
 /** Filled in by `LanguageProvider`; there is no default, so a tree without one fails at once. */

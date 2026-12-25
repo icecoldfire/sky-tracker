@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dateFromJd, formatJd, jdFromDate } from './clock';
-import { J2000, SECONDS_PER_DAY, julianDay } from './time';
+import { dateFromJd, formatJd } from './clock';
+import { julianDay } from './testUtil';
+import { J2000, MS_PER_SECOND, SECONDS_PER_DAY, jdFromUnixSeconds } from './time';
 
 describe('clock', () => {
   it('round-trips', () => {
     const time = new Date('2026-12-24T18:30:00Z');
-    const jd = jdFromDate(time);
+    const jd = jdFromUnixSeconds(time.getTime() / MS_PER_SECOND);
     expect(Math.abs(jd - julianDay(2026, 12, 24.0 + 18.5 / 24.0))).toBeLessThan(1e-9);
     expect(dateFromJd(jd)).toEqual(time);
     expect(formatJd(jd)).toBe('2026-12-24T18:30:00Z');

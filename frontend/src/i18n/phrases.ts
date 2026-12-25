@@ -1,31 +1,57 @@
 // Phrases about the beam and the passes that more than one component uses.
 
 import { pointedDeclination } from '../lib/beam';
-import type { BeamCrossing } from '../lib/beam';
+import { crossesBeam } from '../lib/beamSchedule';
 import type { Beam } from '../lib/beamSchedule';
-import type { Pass } from '../model/types';
+import type { BeamCrossing, BeamCulmination, Pass, WindowCulmination } from '../model/types';
 import type { I18n } from './i18n';
 
 const OFFSET_DIGITS = 1;
 
-/** Signed distance from the beam centre, e.g. "+1.2°" (positive = north of the centre). */
-export function beamOffsetText(offsetDeg: number, { format }: I18n): string {
-  return format.deg(offsetDeg, OFFSET_DIGITS, true);
+/**
+ * How far a culmination is from the centre of the beam, and which way: "1.2° higher", "0.6° lower",
+ * "4.0° across the zenith". That is as seen from the ground, so it means the same for an upper and a
+ * lower culmination. What rounds to zero has no direction.
+ */
+export function beamOffsetText(
+  { offset_deg: offsetDeg, offset_direction: direction }: Pick<BeamCulmination, 'offset_deg' | 'offset_direction'>,
+  { t, format }: I18n,
+): string {
+  const offset = format.deg(offsetDeg, OFFSET_DIGITS);
+  return Number(offsetDeg.toFixed(OFFSET_DIGITS)) === 0 ? offset : t(`beam.offset.${direction}`, { offset });
 }
 
 /**
  * When the source is in the beam: "20:50 – 21:10", "stays in the beam" next to the pole, or null
  * when it misses the beam.
  */
-export function crossingText(crossing: BeamCrossing, formatTime: (ms: number) => string, { t }: I18n): string | null {
+export function crossingText(crossing: BeamCrossing, formatTime: (time: string) => string, { t }: I18n): string | null {
   switch (crossing.kind) {
     case 'miss':
       return null;
     case 'stays':
       return t('beam.stays');
     case 'crossing':
-      return t('format.interval', { from: formatTime(crossing.entryMs), to: formatTime(crossing.exitMs) });
+      return t('format.interval', { from: formatTime(crossing.entry), to: formatTime(crossing.exit) });
   }
+}
+
+/** What to say of a crossing that the planned window cuts off. */
+export function windowNotes(
+  { crossing, starts_before_window, ends_after_window }: WindowCulmination,
+  { t }: I18n,
+): string[] {
+  if (crossing.kind !== 'crossing') return [];
+  return [
+    ...(starts_before_window ? [t('beam.beganBefore')] : []),
+    ...(ends_after_window ? [t('beam.continuesAfter')] : []),
+  ];
+}
+
+/** What the times of a crossing do not say: that it is below the minimum altitude, or cut off by the window. */
+export function beamNotes(entry: WindowCulmination, i18n: I18n): string[] {
+  const below = crossesBeam(entry.crossing) && entry.below_min_alt;
+  return [...(below ? [i18n.t('beam.belowLimit')] : []), ...windowNotes(entry, i18n)];
 }
 
 /** One line describing a pointing: "dishes at 60.0° south (declination +21.2°), beam 5.0°". */
@@ -38,7 +64,7 @@ export function beamSummary({ pointing, latDeg }: Beam, { t, format }: I18n): st
 }
 
 /**
- * When a pass is above the limit: "always up" when it spans the whole window, "until 15:36" or
+ * When a pass is above the minimum altitude: "always up" when it spans the whole window, "until 15:36" or
  * "from 02:00" when one end lies beyond the window, else "02:00 – 10:00".
  */
 export function passSpanText(pass: Pass, formatTime: (time: string) => string, { t }: I18n): string {

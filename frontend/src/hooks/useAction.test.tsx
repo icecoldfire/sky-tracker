@@ -63,6 +63,22 @@ describe('useAction', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+  it('reports an abort error of a run it did not abort itself, instead of staying pending forever', async () => {
+    const { perform, call } = manualAction();
+    const { result } = renderHook(() => useAction(perform));
+    act(() => {
+      result.current.run('a');
+    });
+    act(() => {
+      call(0).reject(new DOMException('aborted elsewhere', 'AbortError'));
+    });
+    await waitFor(() => {
+      expect(result.current.state.status).toBe('error');
+    });
+    expect(call(0).signal.aborted).toBe(false);
+    expect(result.current.state).toMatchObject({ error: { kind: 'failed' } });
+  });
+
   it('lets only the latest run report', async () => {
     const { perform, call } = manualAction();
     const first = vi.fn();

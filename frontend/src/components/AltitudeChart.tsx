@@ -36,10 +36,12 @@ interface AltitudeChartProps {
   transit: { time: string; altDeg: number } | undefined;
   tz: TimeZoneMode;
   zoneName: string;
+  /** Length of the charted time, e.g. "24 h". */
+  windowLabel: string;
   objectName: string;
 }
 
-export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, objectName }: AltitudeChartProps) {
+export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, windowLabel, objectName }: AltitudeChartProps) {
   const { t, format } = useI18n();
   const [ref, width] = useElementWidth(FALLBACK_WIDTH);
   const clipId = useId();
@@ -149,7 +151,7 @@ export function AltitudeChart({ points, minAlt, nowMs, transit, tz, zoneName, ob
         </g>
       </svg>
       <p className="alt-chart__caption">
-        {t('chart.caption', { zone: zoneName, limit: format.deg(minAlt, 0) })}
+        {t('chart.caption', { window: windowLabel, zone: zoneName, limit: format.deg(minAlt, 0) })}
       </p>
     </div>
   );

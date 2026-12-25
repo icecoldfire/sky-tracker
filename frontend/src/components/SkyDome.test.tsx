@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Position } from '../model/types';
@@ -6,7 +6,7 @@ import type { Pointing } from '../lib/beam';
 import { textRect } from '../lib/dome';
 import type { TextAnchor } from '../lib/dome';
 import { makePosition, TEST_NOW_ISO } from '../test/fixtures';
-import { renderUi } from '../test/appHarness';
+import { expectNoAxeViolations, renderUi } from '../test/appHarness';
 import { SkyDome } from './SkyDome';
 
 const east = makePosition({ id: 'east', name: 'East Source', aliases: [] }, { alt_deg: 45, az_deg: 90 });
@@ -71,20 +71,75 @@ describe('SkyDome', () => {
   it('shows the tooltip on focus and hover, and hides it again', async () => {
     const user = userEvent.setup();
     renderDome([east]);
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
 
     await user.tab();
-    const tooltip = screen.getByRole('status');
+    const tooltip = screen.getByRole('tooltip');
     expect(tooltip.textContent).toContain('East Source');
     expect(tooltip.textContent).toContain('alt 45.0° · az 90.0° E');
     expect(tooltip.textContent).toContain('transit in 2h 00m at 82.3°');
 
     await user.tab();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
     await user.hover(screen.getByRole('button', { name: /^East Source/ }));
-    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByRole('tooltip')).toBeTruthy();
     await user.unhover(screen.getByRole('button', { name: /^East Source/ }));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('hides the tooltip on Escape, whether it came by focus or by pointer, until the next time', async () => {
+    const user = userEvent.setup();
+    const { onSelect } = renderDome([east, low]);
+    await user.tab();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^East Source/ }));
+    await user.tab();
+    expect(screen.getByRole('tooltip').textContent).toContain('Low Source');
+    await user.tab();
+
+    // By pointer, with the focus on the page as a whole.
+    expect(document.activeElement).toBe(document.body);
+    await user.hover(screen.getByRole('button', { name: /^East Source/ }));
+    expect(screen.getByRole('tooltip').textContent).toContain('East Source');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('keeps the tooltip while the pointer is on it, and while its marker has the focus', async () => {
+    const user = userEvent.setup();
+    renderDome([east, low]);
+    const marker = screen.getByRole('button', { name: /^East Source/ });
+    await user.hover(marker);
+    // A browser names the element the pointer goes to when it leaves one; user-event does not.
+    const tooltip = screen.getByRole('tooltip');
+    fireEvent.mouseOut(marker, { relatedTarget: tooltip });
+    fireEvent.mouseOver(tooltip, { relatedTarget: marker });
+    expect(screen.getByRole('tooltip')).toBe(tooltip);
+    expect(tooltip.textContent).toContain('East Source');
+    fireEvent.mouseOut(tooltip, { relatedTarget: document.body });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    await user.tab();
+    await user.hover(screen.getByRole('button', { name: /^Low Source/ }));
+    expect(screen.getByRole('tooltip').textContent).toContain('Low Source');
+    await user.unhover(screen.getByRole('button', { name: /^Low Source/ }));
+    expect(screen.getByRole('tooltip').textContent).toContain('East Source');
+  });
+
+  it('describes the marker with what its name does not say, and announces nothing by itself', async () => {
+    const user = userEvent.setup();
+    const { container } = renderUi(
+      <SkyDome positions={[east]} minAlt={20} timeIso={TEST_NOW_ISO} beam={null} selectedId={null} onSelect={vi.fn()} />,
+    );
+    const marker = screen.getByRole('button', { name: /^East Source/ });
+    expect(marker.hasAttribute('aria-describedby')).toBe(false);
+    await user.tab();
+    const description = document.getElementById(marker.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toBe('transit in 2h 00m at 82.3°');
+    expect(container.querySelector('[role="status"], [aria-live]')).toBeNull();
+    await expectNoAxeViolations(container);
   });
 
   it('marks the selected object and selects on click', async () => {
@@ -164,7 +219,7 @@ describe('SkyDome', () => {
   it('explains filled and hollow markers in a legend', () => {
     renderDome([east]);
     expect(screen.getByText('Filled: at or above the minimum altitude')).toBeTruthy();
-    expect(screen.getByText('Dashed outline: above the horizon, below the limit')).toBeTruthy();
+    expect(screen.getByText('Dashed outline: above the horizon, below the minimum altitude')).toBeTruthy();
     expect(screen.queryByText(/^Beam of the dishes/)).toBeNull();
   });
 });

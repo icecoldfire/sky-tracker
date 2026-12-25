@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { makePass, makeTransit } from '../test/fixtures';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { makePass, makeTransit, makeWindowCulmination } from '../test/fixtures';
 import {
   axisTicks,
   buildTimelineRows,
@@ -83,6 +83,17 @@ describe('buildTimelineRows', () => {
     expect(rows.map((r) => r.object.id)).toEqual(['split', 'early']);
   });
 
+  it('adds a row for an object that is in the beam without a pass, and none for one that misses it', () => {
+    const lone = makeWindowCulmination({ id: 'lone' }, { transit: makeTransit('2026-12-24T18:30:00Z') });
+    const missing = makeWindowCulmination({ id: 'missing' }, { crossing: { kind: 'miss' } });
+    const known = makeWindowCulmination(early.object);
+    const rows = buildTimelineRows([early], [lone, missing, known]);
+    expect(rows.map(({ object, passes }) => [object.id, passes.length])).toEqual([
+      ['lone', 0],
+      [early.object.id, 1],
+    ]);
+  });
+
   it('returns nothing for no passes', () => {
     expect(buildTimelineRows([])).toEqual([]);
   });
@@ -109,16 +120,31 @@ describe('buildTransitSchedule', () => {
 describe('axis ticks', () => {
   it('picks a step that keeps the tick count within the limit', () => {
     expect(tickStepHours(12 * HOUR, 8)).toBe(2);
-    expect(tickStepHours(24 * HOUR, 8)).toBe(3);
+    expect(tickStepHours(24 * HOUR, 9)).toBe(3);
+    expect(tickStepHours(24 * HOUR, 8)).toBe(6);
     expect(tickStepHours(168 * HOUR, 8)).toBe(24);
     expect(tickStepHours(168 * HOUR, 3)).toBe(72);
-    expect(tickStepHours(168 * HOUR, 1)).toBe(168);
+    expect(tickStepHours(168 * HOUR, 2)).toBe(96);
+    expect(tickStepHours(168 * HOUR, 1)).toBe(192);
   });
 
-  /** The ticks as the clock of the zone shows them, with "*" at the start of a day. */
-  const clocks = (from: string, to: string, tz: TimeZoneMode, maxTicks = 8): string[] =>
+  it('never has more ticks than asked for, wherever the window starts, and at least one where there is room for two', () => {
+    for (const hours of [12, 24, 48, 72, 168]) {
+      for (let maxTicks = 1; maxTicks <= 12; maxTicks++) {
+        for (let start = 0; start < 7 * 24; start++) {
+          const from = Date.UTC(2026, 11, 20) + start * HOUR;
+          const count = axisTicks(from, from + hours * HOUR, 'utc', maxTicks).length;
+          expect(count).toBeLessThanOrEqual(maxTicks);
+          if (maxTicks >= 2) expect(count).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  /** The ticks as the clock of `zone` (the computer's, in local mode) shows them, with "*" at the start of a day. */
+  const clocks = (from: string, to: string, tz: TimeZoneMode, maxTicks = 8, zone?: string): string[] =>
     axisTicks(Date.parse(from), Date.parse(to), tz, maxTicks).map(
-      ({ timeMs, dayStart }) => `${formatClock(timeMs, tz)}${dayStart ? '*' : ''}`,
+      ({ timeMs, dayStart }) => `${formatClock(timeMs, tz, zone)}${dayStart ? '*' : ''}`,
     );
 
   it('aligns ticks to round UTC hours', () => {
@@ -132,7 +158,9 @@ describe('axis ticks', () => {
   it('stays on round local hours when summer time starts', () => {
     // On 28 March 2027 the clock goes from 02:00 to 03:00 at 01:00 UTC.
     const [from, to] = ['2027-03-27T17:00:00Z', '2027-03-28T16:00:00Z'];
-    expect(clocks(from, to, 'local')).toEqual(['18:00', '21:00', '00:00*', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00']);
+    expect(clocks(from, to, 'local', 9)).toEqual(['18:00', '21:00', '00:00*', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00']);
+    // The skipped hour counts: by the clock the 23 hours are a whole day, with room for 9 ticks.
+    expect(clocks(from, to, 'local', 8)).toEqual(['18:00', '00:00*', '06:00', '12:00', '18:00']);
     expect(clocks(from, to, 'utc')).toEqual(['18:00', '21:00', '00:00*', '03:00', '06:00', '09:00', '12:00', '15:00']);
   });
 
@@ -159,6 +187,50 @@ describe('axis ticks', () => {
       '2026-10-27T23:00',
       '2026-10-28T23:00',
     ]);
+  });
+
+  describe('in a zone that changes its clock at midnight', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    /** Makes `zone` the zone of the computer; gives the ticks as its clock shows them. */
+    const moveTo = (zone: string) => {
+      vi.stubEnv('TZ', zone);
+      expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+      return (from: string, to: string): string[] => clocks(from, to, 'local', 8, zone);
+    };
+
+    it('starts the day once, at 01:00, when the clock skips midnight', () => {
+      // In Cairo the clock goes from 24 April 2026 00:00 to 01:00, at 22:00 UTC.
+      const inCairo = moveTo('Africa/Cairo');
+      expect(inCairo('2026-04-23T19:30:00Z', '2026-04-24T01:00:00Z')).toEqual(['22:00', '23:00', '01:00*', '02:00', '03:00', '04:00']);
+      const days = axisTicks(Date.parse('2026-04-22T12:00:00Z'), Date.parse('2026-04-25T12:00:00Z'), 'local', 4);
+      expect(days.map(({ timeMs, dayStart }) => [new Date(timeMs).toISOString().slice(0, 16), dayStart])).toEqual([
+        ['2026-04-22T22:00', true],
+        ['2026-04-23T22:00', true],
+        ['2026-04-24T21:00', true],
+      ]);
+    });
+
+    it('keeps to the limit in a window that starts with the skipped hour', () => {
+      const inCairo = moveTo('Africa/Cairo');
+      expect(inCairo('2026-04-23T22:00:00Z', '2026-04-24T13:00:00Z')).toEqual(['01:00*', '03:00', '06:00', '09:00', '12:00', '15:00']);
+    });
+
+    it('starts the day once when midnight comes twice', () => {
+      // In Havana the clock goes from 1 November 2026 01:00 back to 00:00, at 05:00 UTC.
+      const inHavana = moveTo('America/Havana');
+      expect(inHavana('2026-11-01T02:30:00Z', '2026-11-01T07:30:00Z')).toEqual(['23:00', '00:00*', '01:00', '02:00']);
+    });
+
+    it('has no ticks on a day that a zone skips', () => {
+      // Samoa went from 29 to 31 December 2011.
+      moveTo('Pacific/Apia');
+      const ticks = axisTicks(Date.parse('2011-12-29T22:00:00Z'), Date.parse('2012-01-01T22:00:00Z'), 'local', 5);
+      expect(ticks.map(({ timeMs }) => new Date(timeMs).getDate())).toEqual([31, 1, 2]);
+      expect(new Set(ticks.map(({ timeMs }) => timeMs)).size).toBe(ticks.length);
+    });
   });
 
   it('returns no ticks for an empty window', () => {

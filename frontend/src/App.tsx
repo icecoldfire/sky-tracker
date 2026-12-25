@@ -17,10 +17,12 @@ import { CalculationStatus } from './components/CalculationStatus';
 import { ShowControls } from './components/ShowControls';
 import type { ObjectsPanel } from './components/ShowControls';
 import { StorageNotice } from './components/StorageNotice';
+import type { SettingSaves } from './components/StorageNotice';
 import { TimelineCursor } from './components/TimelineCursor';
 import { TopBar } from './components/TopBar';
 import { TransitSchedule } from './components/TransitSchedule';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
+import { useDeletions } from './hooks/useDeletions';
 import { useNow } from './hooks/useNow';
 import type { Clock } from './hooks/useNow';
 import {
@@ -31,17 +33,19 @@ import {
   useSettledOffset,
 } from './hooks/usePlayback';
 import { useQuery } from './hooks/useQuery';
-import { useI18n } from './i18n/context';
-import { buildBeamSchedule, crossesBeam } from './lib/beamSchedule';
-import type { Beam } from './lib/beamSchedule';
+import { useLanguage } from './i18n/context';
+import { beamAnswerFor, countInBeam } from './lib/beamSchedule';
+import type { WindowBeam } from './lib/beamSchedule';
 import { MS_PER_HOUR } from './lib/duration';
-import { DEFAULT_FILTERS, filterPasses, filterPositions } from './lib/filter';
+import { DEFAULT_FILTERS, filterCulminations, filterPasses, filterPositions } from './lib/filter';
 import type { Filters } from './lib/filter';
 import { toInstant } from './lib/format';
 import type { TimeZoneMode } from './lib/format';
+import { plannedAt } from './lib/planTime';
+import type { PlannedTime } from './lib/planTime';
 import { createPlaybackController } from './lib/playbackController';
 import type { FrameScheduler } from './lib/playbackController';
-import { loadPointingSettings, savePointingSettings } from './lib/pointingStorage';
+import { appliedPointing, loadPointingSettings, savePointingSettings } from './lib/pointingStorage';
 import type { PointingSettings } from './lib/pointingStorage';
 import {
   LIVE_REFRESH_MS,
@@ -50,6 +54,8 @@ import {
   SETTLE_MS,
   SLIDER_DEBOUNCE_MS,
 } from './lib/settings';
+import { SAVED } from './lib/settingStorage';
+import type { SaveResult } from './lib/settingStorage';
 import { loadSiteOverride, saveSiteOverride } from './lib/siteStorage';
 import type { SiteOverride } from './lib/siteStorage';
 import { useSkyData } from './skyData/context';
@@ -73,18 +79,20 @@ interface AppProps {
 }
 
 export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
-  const i18n = useI18n();
+  const { i18n, choiceSaved } = useLanguage();
   const { t, rich, format, locale } = i18n;
   const skyData = useSkyData();
   const now = useNow(LIVE_REFRESH_MS, clock);
 
   const [siteOverride, setSiteOverride] = useState<SiteOverride | null>(loadSiteOverride);
   const [pointing, setPointing] = useState<PointingSettings>(loadPointingSettings);
+  /** Whether the browser kept each setting; that of the language is known where it is chosen. */
+  const [saves, setSaves] = useState<Omit<SettingSaves, 'language'>>({ site: SAVED, pointing: SAVED, theme: SAVED });
   /** With dish pointing on: also list the transits that miss the beam in the schedule. */
   const [showAllTransits, setShowAllTransits] = useState(false);
   const [minAlt, setMinAlt] = useState(MIN_ALT_DEFAULT);
   const [timeMode, setTimeMode] = useState<TimeMode>('live');
-  const [fixedTime, setFixedTime] = useState<Date | null>(null);
+  const [fixedTime, setFixedTime] = useState<PlannedTime | null>(null);
   const [tz, setTz] = useState<TimeZoneMode>('local');
   const [windowHours, setWindowHours] = useState<number>(PASS_WINDOW_DEFAULT_HOURS);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -115,7 +123,8 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
   if (!holding && heldNow !== null) setHeldNow(null);
 
   /** Start of the planned window. */
-  const planTime = (live ? (holding ? heldNow : null) : fixedTime) ?? now;
+  const planned = (live ? null : fixedTime) ?? plannedAt((holding ? heldNow : null) ?? now, tz);
+  const planTime = planned.instant;
   const planMs = planTime.getTime();
   const planIso = toInstant(planTime);
   /** The instant the lists and the table are worked out for: where the animation rests. */
@@ -139,12 +148,21 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
   const observer = useMemo<Observer>(() => ({ lat, lon, elevation_m: elevationM }), [lat, lon, elevationM]);
 
   const debouncedMinAlt = useDebouncedValue(minAlt, SLIDER_DEBOUNCE_MS);
-  // Answers stay usable across times, altitudes and windows (they say which they are for), but
+  const debouncedPointing = useDebouncedValue(pointing, SLIDER_DEBOUNCE_MS);
+  /** Where the dishes point now, for what is drawn at once; null while the pointing is off. */
+  const dishes = useMemo(() => appliedPointing(pointing), [pointing]);
+  // Answers stay usable across times, altitudes, pointings and windows (they say which they are for), but
   // not across sites or catalogue changes: those make older answers wrong, so they end the scope.
   const scope = `${catalogueRevision}|${JSON.stringify(observer)}`;
-  const skyParams = { ...observer, min_alt: debouncedMinAlt, time: timeIso };
+  const conditions = {
+    ...observer,
+    min_alt: debouncedMinAlt,
+    // The elevation comes from a slider and is waited for; switching the pointing on or off is not.
+    pointing: appliedPointing(debouncedPointing.enabled === pointing.enabled ? debouncedPointing : pointing),
+  };
+  const skyParams = { ...conditions, time: timeIso };
   const sky = useQuery(`${scope}|${JSON.stringify(skyParams)}`, scope, (signal) => skyData.sky(skyParams, signal));
-  const passParams = { ...observer, min_alt: debouncedMinAlt, from: planIso, hours: windowHours };
+  const passParams = { ...conditions, from: planIso, hours: windowHours };
   const passes = useQuery(`${scope}|${JSON.stringify(passParams)}`, scope, (signal) =>
     skyData.passes(passParams, signal),
   );
@@ -180,7 +198,7 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
     restartPlayback(windowHours);
     setTimeMode('live');
   };
-  const planFor = (time: Date) => {
+  const planFor = (time: PlannedTime) => {
     restartPlayback(windowHours);
     setFixedTime(time);
     setTimeMode('fixed');
@@ -191,40 +209,50 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
   };
   const changeSite = (next: SiteOverride | null) => {
     restartPlayback(windowHours);
-    saveSiteOverride(next);
+    const site = saveSiteOverride(next);
+    setSaves((all) => ({ ...all, site }));
     setSiteOverride(next);
   };
 
   const changePointing = (next: PointingSettings) => {
-    savePointingSettings(next);
+    const pointing = savePointingSettings(next);
+    setSaves((all) => ({ ...all, pointing }));
     setPointing(next);
   };
-  // The beam is placed with the latitude each answer was computed for.
-  const skyLat = sky.data?.site.lat;
-  const skyBeam = useMemo<Beam | null>(
-    () => (pointing.enabled && skyLat !== undefined ? { pointing, latDeg: skyLat } : null),
-    [pointing, skyLat],
-  );
-  const passLat = passes.data?.site.lat;
-  const passBeam = useMemo<Beam | null>(
-    () => (pointing.enabled && passLat !== undefined ? { pointing, latDeg: passLat } : null),
-    [pointing, passLat],
-  );
+  const noteThemeSave = (theme: SaveResult) => {
+    setSaves((all) => ({ ...all, theme }));
+  };
+  // What an answer says of the beam is shown only when it is about the dishes as they point now.
+  const passData = passes.data;
+  const passBeamAnswer = beamAnswerFor(dishes, passData?.pointing, passes.error !== undefined);
+  const skyBeamAnswer = beamAnswerFor(dishes, sky.data?.pointing, sky.error !== undefined);
+  const passBeam = useMemo<WindowBeam | null>(() => {
+    if (dishes === null || passData === undefined) return null;
+    const culminations =
+      passBeamAnswer === 'current' ? filterCulminations(passData.beam_culminations, positions ?? [], filters) : [];
+    return {
+      pointing: dishes,
+      latDeg: passData.site.lat,
+      answer: passBeamAnswer,
+      culminations: culminations.map((c) => ({ ...c, object: i18n.object(c.object) })),
+    };
+  }, [dishes, passData, passBeamAnswer, positions, filters, i18n]);
 
   const skyZone = sky.data ? zoneAt(sky.data.time) : zoneName;
   const passZone = passes.data ? zoneAt(passes.data.from) : zoneName;
   const dataMinAlt = sky.data?.min_alt ?? debouncedMinAlt;
   const windowLabel = format.windowLength(windowHours);
-  /** Culminations of the whole window that cross the beam, as the transit schedule counts them. */
-  const beamCount = useMemo(
-    () => (passBeam ? buildBeamSchedule(visiblePasses, passBeam).filter((entry) => crossesBeam(entry.crossing)).length : null),
-    [passBeam, visiblePasses],
-  );
+  /** Objects in the beam at some moment of the window; null while that is not known. */
+  const beamCount = passBeam?.answer === 'current' ? countInBeam(passBeam.culminations) : null;
 
   const siteLabel = `${site.name} (${format.latLon(site.lat, site.lon)})`;
   const catalogueChanged = () => {
     setCatalogueRevision((r) => r + 1);
   };
+  const deletions = useDeletions((id) => skyData.deleteObject(id), (id) => {
+    setSelectedId((selected) => (selected === id ? null : selected));
+    catalogueChanged();
+  });
   const closeObjectsPanel = () => {
     setObjectsPanel(null);
   };
@@ -235,6 +263,7 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
         clock={clock}
         site={site}
         siteOverridden={siteOverride !== null}
+        siteStored={saves.site.saved}
         onSiteSave={changeSite}
         onSiteReset={() => {
           changeSite(null);
@@ -242,15 +271,20 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
         tz={tz}
         localZoneName={localZoneName}
         onTzChange={setTz}
+        onThemeSave={noteThemeSave}
       />
 
-      <StorageNotice revision={catalogueRevision} onChanged={catalogueChanged} />
+      <StorageNotice
+        saves={{ ...saves, language: choiceSaved }}
+        revision={catalogueRevision}
+        onChanged={catalogueChanged}
+      />
 
       <div className="app__columns no-print">
         <div className="app__controls">
           <PlanControls
             timeMode={timeMode}
-            time={planTime}
+            time={planned}
             onLive={goLive}
             onFixedTime={planFor}
             windowHours={windowHours}
@@ -343,7 +377,7 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
                 observer={observer}
                 planMs={planMs}
                 minAlt={dataMinAlt}
-                beam={skyBeam?.pointing ?? null}
+                beam={dishes}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
               />
@@ -371,7 +405,7 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
               minAlt={dataMinAlt}
               tz={tz}
               zoneName={skyZone}
-              beam={skyBeam}
+              showBeam={dishes !== null && skyBeamAnswer === 'current'}
               onSelect={setSelectedId}
             />
           )}
@@ -470,6 +504,8 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
 
       {selectedObject && (
         <ObjectDetail
+          // The question whether to delete is about one object.
+          key={selectedObject.id}
           object={i18n.object(selectedObject)}
           position={selectedPosition}
           observer={observer}
@@ -478,15 +514,15 @@ export function App({ clock = systemClock, motion = browserMotion }: AppProps) {
           minAlt={dataMinAlt}
           tz={tz}
           zoneName={zoneName}
-          latDeg={skyLat}
+          beamAnswer={skyBeamAnswer}
           pointing={pointing}
           onPointingChange={changePointing}
           onClose={() => {
             setSelectedId(null);
           }}
-          onDeleted={() => {
-            setSelectedId(null);
-            catalogueChanged();
+          deletion={deletions.of(selectedObject.id)}
+          onDelete={() => {
+            deletions.begin(selectedObject.id);
           }}
         />
       )}

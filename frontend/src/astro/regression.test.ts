@@ -31,16 +31,9 @@ function answer(reference: ReferenceCase): unknown {
   }
 }
 
-/** Fields the frozen outputs do not have; `events.test.ts` and `service.test.ts` cover them. */
-const FIELDS_NOT_FROZEN: readonly string[] = ['lower_transits', 'next_lower_transit', 'lower_transit_alt_deg'];
-
-/** A result as the frozen outputs have it. */
-const withFrozenFields = (result: unknown): unknown =>
-  JSON.parse(JSON.stringify(result, (key, value: unknown) => (FIELDS_NOT_FROZEN.includes(key) ? undefined : value)));
-
 function compare(reference: ReferenceCase): Comparison {
   const comparison = emptyComparison();
-  compareResults(withFrozenFields(answer(reference)), reference.expected, reference.file, comparison);
+  compareResults(answer(reference), reference.expected, reference.file, comparison);
   return comparison;
 }
 

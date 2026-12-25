@@ -1,9 +1,11 @@
 import { useId } from 'react';
-import { fromDateTimeInputValue, toDateTimeInputValue } from '../lib/format';
+import { toDateTimeInputValue } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
 import { useI18n } from '../i18n/context';
-import { stepDays } from '../lib/planTime';
-import { PASS_WINDOWS_H, PICKER_MAX, PICKER_MIN } from '../lib/settings';
+import { comesTwice, plannedFromInput, stepDays } from '../lib/planTime';
+import type { PlannedTime } from '../lib/planTime';
+import { MS_PER_SECOND } from '../lib/duration';
+import { LIVE_REFRESH_MS, PASS_WINDOWS_H, PICKER_MAX, PICKER_MIN } from '../lib/settings';
 import { ControlGroup } from './ControlGroup';
 import './PlanControls.css';
 
@@ -19,10 +21,10 @@ const TIME_STEPS = [
 
 interface PlanControlsProps {
   timeMode: TimeMode;
-  /** Start of the planned window: the live clock or the chosen instant. */
-  time: Date;
+  /** Start of the planned window: the live clock or the chosen time. */
+  time: PlannedTime;
   onLive: () => void;
-  onFixedTime: (time: Date) => void;
+  onFixedTime: (time: PlannedTime) => void;
   windowHours: number;
   onWindowChange: (hours: number) => void;
   tz: TimeZoneMode;
@@ -44,6 +46,7 @@ export function PlanControls({
   const { t, format } = useI18n();
   const id = useId();
   const live = timeMode === 'live';
+  const ambiguous = !live && comesTwice(time.instant, tz);
 
   return (
     <ControlGroup title={t('plan.title')}>
@@ -55,12 +58,18 @@ export function PlanControls({
           type="datetime-local"
           min={PICKER_MIN}
           max={PICKER_MAX}
-          value={toDateTimeInputValue(time, tz)}
+          value={toDateTimeInputValue(time.instant, tz)}
+          aria-describedby={ambiguous ? `${id}-twice` : undefined}
           onChange={(e) => {
-            const next = fromDateTimeInputValue(e.target.value, tz);
+            const next = plannedFromInput(e.target.value, tz);
             if (next !== null) onFixedTime(next);
           }}
         />
+        {ambiguous && (
+          <p id={`${id}-twice`} className="field__help">
+            {t('plan.comesTwice')}
+          </p>
+        )}
       </div>
       <div className="plan__steps">
         <button type="button" className="btn plan__now" aria-pressed={live} onClick={onLive}>
@@ -82,7 +91,7 @@ export function PlanControls({
       </div>
       <p className={`plan__mode${live ? ' plan__mode--live' : ''}`} data-testid="time-mode">
         <span className="plan__mode-mark" aria-hidden="true" />
-        {t(live ? 'plan.live' : 'plan.fixed')}
+        {live ? t('plan.live', { seconds: LIVE_REFRESH_MS / MS_PER_SECOND }) : t('plan.fixed')}
       </p>
       <fieldset className="segmented segmented--mono plan__window">
         <legend className="field__label">{t('plan.window')}</legend>

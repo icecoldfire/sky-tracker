@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { meanOfDate } from './coords';
 import {
-  EXTENDED_SEARCH_DAYS,
   MOVING_SEARCH_DAYS,
   NoCulminationFoundError,
   SCAN_STEP_DAYS,
@@ -15,11 +14,12 @@ import {
   transitAltitudeDeg,
   visibilityOf,
 } from './events';
+import { EXTENDED_SEARCH_DAYS } from './limits';
 import { pairwise } from './numeric';
 import { bodyTarget, fixedJ2000, fixedTarget, sampleTarget } from './target';
 import type { Observer, Sample, SampleAt, Target } from './target';
-import { assertSame } from './testUtil';
-import { SIDEREAL_DAY_DAYS, julianDay } from './time';
+import { assertSame, julianDay } from './testUtil';
+import { SIDEREAL_DAY_DAYS } from './time';
 
 const SITE: Observer = { latDeg: 51.149, lonDeg: 4.468, elevationM: 15.0 };
 const SECOND = 1.0 / 86_400.0;
@@ -77,14 +77,14 @@ describe('fixed sources', () => {
       const ev = events(target, SITE, minAlt, jd);
       expect(ev.visibility).toBe('rises_and_sets');
 
-      const atTransit = sampleTarget(target, ev.nextTransit, SITE);
+      const atTransit = sampleTarget(target, ev.nextTransit.jd, SITE);
       expect(Math.abs(atTransit.altDeg - (90.0 - Math.abs(SITE.latDeg - dec)))).toBeLessThan(1e-6);
-      expect(Math.abs(atTransit.altDeg - ev.transitAltDeg)).toBeLessThan(1e-6);
+      expect(Math.abs(atTransit.altDeg - ev.nextTransit.altDeg)).toBeLessThan(1e-6);
       expect(Math.abs(atTransit.hourAngleDeg)).toBeLessThan(1e-6);
 
       const rise = found(ev.nextRise);
       const set = found(ev.nextSet);
-      for (const t of [rise, set, ev.nextTransit]) {
+      for (const t of [rise, set, ev.nextTransit.jd]) {
         expect(t).toBeGreaterThanOrEqual(jd);
         expect(t).toBeLessThanOrEqual(jd + SIDEREAL_DAY_DAYS + SECOND);
       }
@@ -99,14 +99,14 @@ describe('fixed sources', () => {
 
   it('next transit is at or after the start', () => {
     const target = fixed(83.6, 22.0);
-    const transit = events(target, SITE, 20.0, epoch()).nextTransit;
+    const transit = events(target, SITE, 20.0, epoch()).nextTransit.jd;
     // Asking again exactly at the transit returns (within rounding) the same instant ...
-    const again = events(target, SITE, 20.0, transit).nextTransit;
+    const again = events(target, SITE, 20.0, transit).nextTransit.jd;
     expect(
       Math.abs(again - transit) < SECOND || Math.abs(again - transit - SIDEREAL_DAY_DAYS) < SECOND,
     ).toBe(true);
     // ... and one second later the next one, a sidereal day on.
-    const later = events(target, SITE, 20.0, transit + SECOND).nextTransit;
+    const later = events(target, SITE, 20.0, transit + SECOND).nextTransit.jd;
     expect(Math.abs(later - transit - SIDEREAL_DAY_DAYS)).toBeLessThan(1e-3 * SECOND);
   });
 
@@ -126,16 +126,16 @@ describe('fixed sources', () => {
     expect(ev.visibility).toBe('always');
     expect(ev.nextRise).toBeNull();
     expect(ev.nextSet).toBeNull();
-    expect(Math.abs(ev.transitAltDeg - (90.0 - (85.0 - 51.149)))).toBeLessThan(1e-9);
+    expect(Math.abs(ev.nextTransit.altDeg - (90.0 - (85.0 - 51.149)))).toBeLessThan(1e-9);
     const pass = only(passes(always, SITE, 20.0, jd, jd + 1.0));
     assertSame(pass.start, jd);
     assertSame(pass.end, jd + 1.0);
     expect(pass.startsBeforeWindow).toBe(true);
     expect(pass.endsAfterWindow).toBe(true);
     const transit = only(pass.transits);
-    assertSame(transit.jd, ev.nextTransit);
+    assertSame(transit.jd, ev.nextTransit.jd);
     assertSame(transit.azDeg, 0.0);
-    expect(Math.abs(pass.maxAltDeg - ev.transitAltDeg)).toBeLessThan(1e-9);
+    expect(Math.abs(pass.maxAltDeg - ev.nextTransit.altDeg)).toBeLessThan(1e-9);
   });
 
   it('geographic poles do not produce NaN', () => {
@@ -146,8 +146,8 @@ describe('fixed sources', () => {
         for (const minAlt of [0.0, 30.0]) {
           const target = fixed(100.0, dec);
           const ev = events(target, pole, minAlt, jd);
-          expect(Number.isFinite(ev.nextTransit)).toBe(true);
-          expect(Number.isFinite(ev.transitAltDeg)).toBe(true);
+          expect(Number.isFinite(ev.nextTransit.jd)).toBe(true);
+          expect(Number.isFinite(ev.nextTransit.altDeg)).toBe(true);
           expect(ev.visibility).not.toBe('rises_and_sets');
           const expectedUp = dec * Math.sign(latDeg) >= minAlt;
           expect(ev.visibility === 'always').toBe(expectedUp);
@@ -164,13 +164,13 @@ describe('fixed sources', () => {
     // J2000 declination it would dip to 19.96°.
     const ev = events(casA(jd), SITE, 20.0, jd);
     expect(ev.visibility).toBe('always');
-    expect(Math.abs(ev.transitAltDeg - 82.19)).toBeLessThan(0.01);
+    expect(Math.abs(ev.nextTransit.altDeg - 82.19)).toBeLessThan(0.01);
 
     // Sgr A*, J2000 17h45m40s -29°00'28": peaks near 9.8°, never reaches 20°.
     const sgrA = fixedJ2000({ raDeg: 266.4168, decDeg: -29.0078 }, jd);
     const sgrEvents = events(sgrA, SITE, 20.0, jd);
     expect(sgrEvents.visibility).toBe('never');
-    expect(Math.abs(sgrEvents.transitAltDeg - 9.8)).toBeLessThan(0.1);
+    expect(Math.abs(sgrEvents.nextTransit.altDeg - 9.8)).toBeLessThan(0.1);
     expect(passes(sgrA, SITE, 20.0, jd, jd + 2.0)).toHaveLength(0);
     // ... but it does rise above the horizon.
     expect(events(sgrA, SITE, 0.0, jd).visibility).toBe('rises_and_sets');
@@ -189,7 +189,7 @@ describe('fixed sources', () => {
     expect(pass.endsAfterWindow).toBe(true);
     expect(pass.transits).toHaveLength(7);
     const [firstTransit] = pass.transits;
-    assertSame(firstTransit?.jd ?? Number.NaN, events(target, SITE, 20.0, jd).nextTransit);
+    assertSame(firstTransit?.jd ?? Number.NaN, events(target, SITE, 20.0, jd).nextTransit.jd);
     for (const [earlier, later] of pairwise(pass.transits)) {
       expect(Math.abs(later.jd - earlier.jd - SIDEREAL_DAY_DAYS)).toBeLessThan(1e-3 * SECOND);
     }
@@ -218,7 +218,7 @@ describe('fixed sources', () => {
     // for 11.3 h: the pass is cut short and lists no transit, in both code paths.
     const target = fixed(83.6, 22.0);
     const minAlt = 20.0;
-    const transit = events(target, SITE, minAlt, epoch()).nextTransit;
+    const transit = events(target, SITE, minAlt, epoch()).nextTransit.jd;
     const t0 = transit - HOUR - 0.5;
     const t1 = transit - HOUR;
     for (const list of [passes(target, SITE, minAlt, t0, t1), scannedPasses(sampler(target), minAlt, t0, t1)]) {
@@ -234,7 +234,7 @@ describe('fixed sources', () => {
   it('a pass straddling the window start and one clipped at its end', () => {
     const target = fixed(83.6, 22.0);
     const minAlt = 20.0;
-    const transit = events(target, SITE, minAlt, epoch()).nextTransit;
+    const transit = events(target, SITE, minAlt, epoch()).nextTransit.jd;
     const altitude = (t: number): number => sampleTarget(target, t, SITE).altDeg;
 
     // Window opens one hour after a transit and closes one hour before the next one.
@@ -365,8 +365,8 @@ describe('moving bodies', () => {
     const ev = events(sun, SITE, 0.0, jd);
     expect(ev.visibility).toBe('rises_and_sets');
     const hours = (t: number): number => (t - jd) * 24.0;
-    expect(Math.abs(hours(ev.nextTransit) - 11.7)).toBeLessThan(0.02);
-    expect(Math.abs(ev.transitAltDeg - 15.44)).toBeLessThan(0.02);
+    expect(Math.abs(hours(ev.nextTransit.jd) - 11.7)).toBeLessThan(0.02);
+    expect(Math.abs(ev.nextTransit.altDeg - 15.44)).toBeLessThan(0.02);
     const rise = found(ev.nextRise);
     const set = found(ev.nextSet);
     expect(Math.abs(hours(rise) - 7.87)).toBeLessThan(0.03);
@@ -392,7 +392,7 @@ describe('moving bodies', () => {
     expect(summer.visibility).toBe('always');
     expect(summer.nextRise).toBeNull();
     expect(summer.nextSet).toBeNull();
-    expect(Math.abs(summer.transitAltDeg - 33.44)).toBeLessThan(0.02);
+    expect(Math.abs(summer.nextTransit.altDeg - 33.44)).toBeLessThan(0.02);
     const day = only(passes(sun, arctic, 0.0, june, june + 3.0));
     expect(day.startsBeforeWindow).toBe(true);
     expect(day.endsAfterWindow).toBe(true);
@@ -411,9 +411,9 @@ describe('moving bodies', () => {
     expect(winter.visibility).toBe('never');
     expect(winter.nextRise).toBeNull();
     expect(winter.nextSet).toBeNull();
-    expect(Math.abs(winter.transitAltDeg + 13.44)).toBeLessThan(0.02);
-    expect(winter.nextTransit).toBeGreaterThan(december);
-    expect(winter.nextTransit).toBeLessThan(december + 1.0);
+    expect(Math.abs(winter.nextTransit.altDeg + 13.44)).toBeLessThan(0.02);
+    expect(winter.nextTransit.jd).toBeGreaterThan(december);
+    expect(winter.nextTransit.jd).toBeLessThan(december + 1.0);
     expect(passes(sun, arctic, 0.0, december, december + 3.0)).toHaveLength(0);
   });
 
@@ -527,11 +527,11 @@ describe('moving bodies', () => {
     for (const body of ['moon', 'mercury', 'jupiter', 'neptune'] as const) {
       const target = bodyTarget(body);
       const ev = events(target, SITE, 0.0, jd);
-      expect(ev.nextTransit).toBeGreaterThanOrEqual(jd);
-      expect(ev.nextTransit).toBeLessThan(jd + 1.1);
-      const atTransit = sampleTarget(target, ev.nextTransit, SITE);
+      expect(ev.nextTransit.jd).toBeGreaterThanOrEqual(jd);
+      expect(ev.nextTransit.jd).toBeLessThan(jd + 1.1);
+      const atTransit = sampleTarget(target, ev.nextTransit.jd, SITE);
       expect(Math.abs(atTransit.hourAngleDeg), body).toBeLessThan(0.005);
-      expect(Math.abs(atTransit.altDeg - ev.transitAltDeg)).toBeLessThan(1e-9);
+      expect(Math.abs(atTransit.altDeg - ev.nextTransit.altDeg)).toBeLessThan(1e-9);
       for (const t of [ev.nextRise, ev.nextSet]) {
         if (t === null) continue;
         expect(t).toBeGreaterThanOrEqual(jd);
@@ -557,11 +557,11 @@ describe('lower culminations', () => {
     Math.abs(Math.abs(sampleTarget(target, jd, SITE).hourAngleDeg) - 180);
 
   it('come half a sidereal day from the upper transit for a fixed source, at dec + lat − 90', () => {
-    const { nextTransit, nextLowerTransit, lowerTransitAltDeg } = events(fixed(100, 75), SITE, 20, epoch());
-    expect(nextLowerTransit).toBeGreaterThanOrEqual(epoch());
-    expect(nextLowerTransit - epoch()).toBeLessThan(SIDEREAL_DAY_DAYS);
-    expect(Math.abs(Math.abs(nextLowerTransit - nextTransit) - HALF_SIDEREAL_DAY)).toBeLessThan(SECOND);
-    expect(lowerTransitAltDeg).toBeCloseTo(75 + SITE.latDeg - 90, 0);
+    const { nextTransit, nextLowerTransit } = events(fixed(100, 75), SITE, 20, epoch());
+    expect(nextLowerTransit.jd).toBeGreaterThanOrEqual(epoch());
+    expect(nextLowerTransit.jd - epoch()).toBeLessThan(SIDEREAL_DAY_DAYS);
+    expect(Math.abs(Math.abs(nextLowerTransit.jd - nextTransit.jd) - HALF_SIDEREAL_DAY)).toBeLessThan(SECOND);
+    expect(nextLowerTransit.altDeg).toBeCloseTo(75 + SITE.latDeg - 90, 0);
     expect(lowerCulminationAltitudeDeg(75, SITE.latDeg)).toBeCloseTo(36.149, 9);
   });
 
@@ -572,11 +572,11 @@ describe('lower culminations', () => {
 
   it('of the Moon follow its own motion, which keeps it from half a sidereal day', () => {
     const moon = bodyTarget('moon');
-    const { nextTransit, nextLowerTransit, lowerTransitAltDeg } = events(moon, SITE, 0, epoch());
-    expect(offAntimeridian(moon, nextLowerTransit)).toBeLessThan(0.01);
-    expect(sampleTarget(moon, nextLowerTransit, SITE).altDeg).toBeCloseTo(lowerTransitAltDeg, 6);
+    const { nextTransit, nextLowerTransit } = events(moon, SITE, 0, epoch());
+    expect(offAntimeridian(moon, nextLowerTransit.jd)).toBeLessThan(0.01);
+    expect(sampleTarget(moon, nextLowerTransit.jd, SITE).altDeg).toBeCloseTo(nextLowerTransit.altDeg, 6);
     // The Moon lags the stars by about 25 minutes in half a turn.
-    const lag = Math.abs(nextLowerTransit - nextTransit) - HALF_SIDEREAL_DAY;
+    const lag = Math.abs(nextLowerTransit.jd - nextTransit.jd) - HALF_SIDEREAL_DAY;
     expect(lag).toBeGreaterThan(20 * MINUTE);
     expect(lag).toBeLessThan(35 * MINUTE);
   });
@@ -587,5 +587,52 @@ describe('lower culminations', () => {
     expect(lower.altDeg).toBeCloseTo(75 + SITE.latDeg - 90, 0);
     expect(lower.azDeg).toBeCloseTo(0, 6);
     for (const pass of passes(fixed(100, 30), SITE, 20, epoch(), epoch() + 1)) expect(pass.lowerTransits).toEqual([]);
+  });
+});
+
+describe('the side of the zenith at a culmination', () => {
+  const SOUTHERN: Observer = { latDeg: -33, lonDeg: 148.3, elevationM: 0 };
+
+  it.each([
+    { where: 'north', observer: SITE, dec: 75, upperAz: 0, lowerAz: 0 },
+    { where: 'north, below the horizon at the lower one', observer: SITE, dec: -10, upperAz: 180, lowerAz: 0 },
+    { where: 'south', observer: SOUTHERN, dec: -70, upperAz: 180, lowerAz: 180 },
+    { where: 'south, below the horizon at the lower one', observer: SOUTHERN, dec: 10, upperAz: 0, lowerAz: 180 },
+  ])('is that of the computed position of a fixed source ($where)', ({ observer, dec, upperAz, lowerAz }) => {
+    const target = fixed(100, dec);
+    const { nextTransit, nextLowerTransit } = events(target, observer, 20, epoch());
+    expect([nextTransit.azDeg, nextLowerTransit.azDeg]).toEqual([upperAz, lowerAz]);
+    for (const { jd, altDeg, azDeg } of [nextTransit, nextLowerTransit]) {
+      const sample = sampleTarget(target, jd, observer);
+      expect(sample.altDeg).toBeCloseTo(altDeg, 6);
+      expect(Math.cos(((sample.azDeg - azDeg) * Math.PI) / 180)).toBeCloseTo(1, 6);
+    }
+  });
+
+  it('is south, by definition, for a fixed source that culminates exactly at the zenith', () => {
+    for (const latDeg of [51.149, 0, -33]) {
+      const observer = { ...SITE, latDeg };
+      const { nextTransit } = events(fixed(100, latDeg), observer, 20, epoch());
+      expect(nextTransit.altDeg).toBe(90);
+      expect(nextTransit.azDeg).toBe(180);
+    }
+  });
+
+  it('is judged where the Moon culminates, not by the declination it has now', () => {
+    const moon = bodyTarget('moon');
+    const start = epoch();
+    // A site under the Moon: at this transit it passes within a degree of the zenith, and between now
+    // and then its declination goes past the latitude.
+    const { nextTransit: seen } = events(moon, SITE, 0, start);
+    const declinationAt = (jd: number, latDeg: number): number =>
+      sampleTarget(moon, jd, { ...SITE, latDeg }).decDeg;
+    const latDeg = (declinationAt(start, 25) + declinationAt(seen.jd, 25)) / 2;
+    const observer = { ...SITE, latDeg };
+    const { nextTransit } = events(moon, observer, 0, start);
+    expect(nextTransit.altDeg).toBeGreaterThan(89);
+    const northNow = declinationAt(start, latDeg) > latDeg;
+    const northThen = declinationAt(nextTransit.jd, latDeg) > latDeg;
+    expect(northNow).not.toBe(northThen);
+    expect(nextTransit.azDeg).toBe(northThen ? 0 : 180);
   });
 });

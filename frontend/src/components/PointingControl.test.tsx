@@ -111,6 +111,32 @@ describe('PointingControl', () => {
     expect(screen.getByRole('textbox', { name: 'Elevation' })).toHaveProperty('value', '60.5');
   });
 
+  it('drops invalid text when the slider sets another elevation, and does not bring it back', async () => {
+    const { user } = renderControl(ON);
+    const field = screen.getByRole('textbox', { name: 'Elevation' });
+    const slider = screen.getByRole('slider', { name: 'Elevation slider' });
+    await user.clear(field);
+    await user.type(field, '95');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(slider, { target: { value: '40' } });
+    expect(field).toHaveProperty('value', '40.0');
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByText(/elevation must be/)).toBeNull();
+    // 9° was in use while "95" was typed.
+    fireEvent.change(slider, { target: { value: '9' } });
+    expect(field).toHaveProperty('value', '9.0');
+  });
+
+  it('keeps invalid text while something else is changed', async () => {
+    const { user } = renderControl(ON);
+    const field = screen.getByRole('textbox', { name: 'Elevation' });
+    await user.type(field, 'x');
+    await user.click(screen.getByRole('radio', { name: 'North' }));
+    expect(field).toHaveProperty('value', '60.0x');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('gives the beam-width rule of thumb with a worked example', () => {
     renderControl(ON);
     expect(screen.getByText(/about 70° × 0\.211 m \/ D \(3 m → 4\.9°\)/)).toBeTruthy();

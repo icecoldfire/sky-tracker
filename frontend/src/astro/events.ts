@@ -8,6 +8,7 @@
 import { HALF_TURN_DEG, norm180, norm360, toDegrees, toRadians } from './angles';
 import { horizontal, hourAngleDeg } from './coords';
 import type { OfDate } from './coords';
+import { EXTENDED_SEARCH_DAYS } from './limits';
 import { midpoint, pairwise, totalCompare } from './numeric';
 import { createSampler } from './target';
 import type { Observer, Sample, SampleAt, Target } from './target';
@@ -22,15 +23,10 @@ const BISECT_TOLERANCE_DAYS = 0.5 / SECONDS_PER_DAY;
  * Two days always contain an upper culmination, even for the Moon (one every 24 h 50 m).
  */
 export const MOVING_SEARCH_DAYS = 2;
-/**
- * How far ahead the next rise or set of a moving body is searched for when it does not occur
- * within {@link MOVING_SEARCH_DAYS} (polar latitudes), days. Covers a full lunar month.
- */
-export const EXTENDED_SEARCH_DAYS = 30;
 /** Azimuth of a culmination south / north of the zenith. */
 const AZIMUTH_SOUTH_DEG = 180;
 const AZIMUTH_NORTH_DEG = 0;
-/** Azimuths strictly between east and west lie on the southern half of the sky. */
+/** Azimuths from east through south to west; the rest is the northern half of the sky. */
 const AZIMUTH_EAST_DEG = 90;
 const AZIMUTH_WEST_DEG = 270;
 /** Altitude of the zenith. */
@@ -39,17 +35,13 @@ const ZENITH_ALT_DEG = 90;
 /** Whether a target ever crosses the minimum altitude at this latitude. */
 export type Visibility = 'never' | 'always' | 'rises_and_sets';
 
-/** Summary of the next events for one target, relative to a start instant. */
+/** Summary of the next events after a start instant for one target. */
 export interface Events {
   readonly visibility: Visibility;
-  /** Altitude at upper culmination. */
-  readonly transitAltDeg: number;
-  /** Next upper culmination at or after the start instant (JD). */
-  readonly nextTransit: number;
-  /** Altitude at the next lower culmination; negative when that is below the horizon. */
-  readonly lowerTransitAltDeg: number;
-  /** Next lower culmination at or after the start instant (JD). */
-  readonly nextLowerTransit: number;
+  /** Next upper culmination at or after the start instant. */
+  readonly nextTransit: Transit;
+  /** Next lower culmination at or after the start instant; its altitude is negative when it is below the horizon. */
+  readonly nextLowerTransit: Transit;
   /**
    * Next upward crossing of the minimum altitude; `null` if never/always, or if a moving body
    * does not rise within {@link EXTENDED_SEARCH_DAYS}.
@@ -66,7 +58,7 @@ export interface Events {
 export interface Transit {
   readonly jd: number;
   readonly altDeg: number;
-  /** 180 if the target culminates south of the zenith, 0 if north. */
+  /** 180 if the target culminates south of the zenith or exactly at it, 0 if north. */
   readonly azDeg: number;
 }
 
@@ -89,7 +81,7 @@ export interface PassInterval {
  * {@link MOVING_SEARCH_DAYS}, so this indicates a defect rather than a property of the sky.
  */
 export class NoCulminationFoundError extends Error {
-  /** Start of the scanned span (JD). */
+  /** The instant the scan went out from (JD). */
   readonly fromJd: number;
 
   constructor(fromJd: number, which: 'upper' | 'lower' = 'upper') {
@@ -152,6 +144,26 @@ export function fixedGeometry(decDeg: number, latDeg: number, minAltDeg: number)
   return GEOMETRY_ALWAYS;
 }
 
+/** The culminations of a fixed source: where it is when it culminates at a given instant. */
+export interface FixedCulminations {
+  readonly upperAt: (jd: number) => Transit;
+  readonly lowerAt: (jd: number) => Transit;
+}
+
+export function fixedCulminations(decDeg: number, latDeg: number): FixedCulminations {
+  const upper = {
+    altDeg: transitAltitudeDeg(decDeg, latDeg),
+    azDeg: decDeg > latDeg ? AZIMUTH_NORTH_DEG : AZIMUTH_SOUTH_DEG,
+  };
+  // It crosses the meridian on the far side of the pole from the zenith: in the north as long as
+  // latitude and declination add up to more than zero, whether that is above the horizon or not.
+  const lower = {
+    altDeg: lowerCulminationAltitudeDeg(decDeg, latDeg),
+    azDeg: latDeg + decDeg > 0 ? AZIMUTH_NORTH_DEG : AZIMUTH_SOUTH_DEG,
+  };
+  return { upperAt: (jd) => ({ jd, ...upper }), lowerAt: (jd) => ({ jd, ...lower }) };
+}
+
 /** Events for a source at fixed coordinates of date, starting at `jd`. */
 function fixedEvents(source: OfDate, observer: Observer, minAltDeg: number, jd: number): Events {
   const decDeg = source.position.decDeg;
@@ -160,12 +172,11 @@ function fixedEvents(source: OfDate, observer: Observer, minAltDeg: number, jd: 
   // Time at which the hour angle next reaches a given value.
   const when = (targetHourAngle: number): number => jd + norm360(targetHourAngle - hourAngle) / SIDEREAL_DEG_PER_DAY;
   const crosses = geometry.kind === 'crosses';
+  const { upperAt, lowerAt } = fixedCulminations(decDeg, observer.latDeg);
   return {
     visibility: visibilityOf(geometry),
-    transitAltDeg: transitAltitudeDeg(decDeg, observer.latDeg),
-    nextTransit: when(0),
-    lowerTransitAltDeg: lowerCulminationAltitudeDeg(decDeg, observer.latDeg),
-    nextLowerTransit: when(HALF_TURN_DEG),
+    nextTransit: upperAt(when(0)),
+    nextLowerTransit: lowerAt(when(HALF_TURN_DEG)),
     nextRise: crosses ? when(-geometry.halfArcDeg) : null,
     nextSet: crosses ? when(geometry.halfArcDeg) : null,
   };
@@ -184,19 +195,13 @@ function fixedPasses(
   const altitude = (jd: number): number =>
     horizontal(hourAngleDeg(source, jd, observer.lonDeg), decDeg, lat).altDeg;
   const transitAlt = transitAltitudeDeg(decDeg, lat);
-  const culminationAt = (jd: number): Transit => ({
-    jd,
-    altDeg: transitAlt,
-    azDeg: decDeg > lat ? AZIMUTH_NORTH_DEG : AZIMUTH_SOUTH_DEG,
-  });
-  // Above the horizon a lower culmination is always on the side of the visible pole.
-  const lowerCulminationAt = (jd: number): Transit => ({
-    jd,
-    altDeg: lowerCulminationAltitudeDeg(decDeg, lat),
-    azDeg: decDeg > 0 ? AZIMUTH_NORTH_DEG : AZIMUTH_SOUTH_DEG,
-  });
+  const { upperAt, lowerAt } = fixedCulminations(decDeg, lat);
   // Rise and set are the unclipped ends of the pass.
-  const pass = (rise: number, set: number, transits: readonly Transit[], lowerTransits: readonly Transit[]): PassInterval => {
+  const pass = (
+    rise: number,
+    set: number,
+    culminations: Pick<PassInterval, 'transits' | 'lowerTransits'>,
+  ): PassInterval => {
     const start = Math.max(rise, t0);
     const end = Math.min(set, t1);
     return {
@@ -204,10 +209,9 @@ function fixedPasses(
       end,
       startsBeforeWindow: rise < t0,
       endsAfterWindow: set > t1,
-      transits,
-      lowerTransits,
+      ...culminations,
       // Without a culmination inside, the altitude is extreme at one of the ends.
-      maxAltDeg: transits.length === 0 ? Math.max(altitude(start), altitude(end)) : transitAlt,
+      maxAltDeg: culminations.transits.length === 0 ? Math.max(altitude(start), altitude(end)) : transitAlt,
     };
   };
   // First time at or after `t0` that the hour angle has a given value.
@@ -225,9 +229,12 @@ function fixedPasses(
         for (let jd = first; jd <= t1; jd += SIDEREAL_DAY_DAYS) found.push(culmination(jd));
         return found;
       };
-      const transits = daily(firstTransit, culminationAt);
-      const lowerTransits = daily(firstTimeAt(HALF_TURN_DEG), lowerCulminationAt);
-      return [pass(Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, transits, lowerTransits)];
+      return [
+        pass(Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, {
+          transits: daily(firstTransit, upperAt),
+          lowerTransits: daily(firstTimeAt(HALF_TURN_DEG), lowerAt),
+        }),
+      ];
     }
     case 'crosses': {
       const halfArcDays = geometry.halfArcDeg / SIDEREAL_DEG_PER_DAY;
@@ -238,7 +245,7 @@ function fixedPasses(
         const set = transit + halfArcDays;
         if (set > t0) {
           const inside = transit >= t0 && transit <= t1;
-          out.push(pass(rise, set, inside ? [culminationAt(transit)] : [], []));
+          out.push(pass(rise, set, { transits: inside ? [upperAt(transit)] : [], lowerTransits: [] }));
         }
       }
       return out;
@@ -287,7 +294,7 @@ function firstCrossing(scanned: Scan, rising: boolean): number | null {
  * Find the instant in (lo, hi] where `after` switches from false to true.
  * Requires `after(lo) === false` and `after(hi) === true`.
  */
-function bisect(after: (jd: number) => boolean, lo: number, hi: number): number {
+export function bisect(after: (jd: number) => boolean, lo: number, hi: number): number {
   let low = lo;
   let high = hi;
   while (high - low > BISECT_TOLERANCE_DAYS) {
@@ -322,13 +329,13 @@ const MERIDIAN_PASSAGES = [
   { upper: false, shiftDeg: HALF_TURN_DEG },
 ] as const;
 
-/**
- * Scan `[t0, t1]` for culminations and crossings of `minAltDeg`.
- * `sample` evaluates the target's position at a Julian date.
- */
-export function scan(sample: SampleAt, minAltDeg: number, t0: number, t1: number): Scan {
-  const gridSamples: TimedSample[] = grid(t0, t1).map((jd) => ({ jd, sample: sample(jd) }));
+/** The samples of a target on the regular grid from `t0` to `t1`. */
+function sampleGrid(sample: SampleAt, t0: number, t1: number): TimedSample[] {
+  return grid(t0, t1).map((jd) => ({ jd, sample: sample(jd) }));
+}
 
+/** The meridian passages between the samples of a grid, in time order. */
+function culminationsOn(gridSamples: readonly TimedSample[], sample: SampleAt): Culmination[] {
   const culminations: Culmination[] = [];
   for (const [a, b] of pairwise(gridSamples)) {
     for (const { upper, shiftDeg } of MERIDIAN_PASSAGES) {
@@ -341,7 +348,24 @@ export function scan(sample: SampleAt, minAltDeg: number, t0: number, t1: number
       }
     }
   }
-  culminations.sort((a, b) => totalCompare(a.jd, b.jd));
+  return culminations.sort((a, b) => totalCompare(a.jd, b.jd));
+}
+
+/**
+ * The meridian passages of a target from `t0` to `t1`, in time order: the same ones, to the last
+ * digit, that {@link scan} finds over that span.
+ */
+export function scannedCulminations(sample: SampleAt, t0: number, t1: number): Culmination[] {
+  return culminationsOn(sampleGrid(sample, t0, t1), sample);
+}
+
+/**
+ * Scan `[t0, t1]` for culminations and crossings of `minAltDeg`.
+ * `sample` evaluates the target's position at a Julian date.
+ */
+export function scan(sample: SampleAt, minAltDeg: number, t0: number, t1: number): Scan {
+  const gridSamples = sampleGrid(sample, t0, t1);
+  const culminations = culminationsOn(gridSamples, sample);
 
   // Extremes of altitude lie at the culminations: sampling them guarantees that a short
   // pass (or a short dip below the limit) between two grid points is not missed.
@@ -390,16 +414,23 @@ function crossingBetween(
   return null;
 }
 
+/** The meridian passage at `jd`, where a scan found a culmination. */
+export function transitAt(sample: SampleAt, jd: number): Transit {
+  const { altDeg, azDeg } = sample(jd);
+  // At culmination the azimuth is (numerically almost) due south or north.
+  const south = azDeg >= AZIMUTH_EAST_DEG && azDeg <= AZIMUTH_WEST_DEG;
+  return { jd, altDeg, azDeg: south ? AZIMUTH_SOUTH_DEG : AZIMUTH_NORTH_DEG };
+}
+
 /**
  * Events for a moving body, by numerical scan from `jd`.
  *
  * The body is `rises_and_sets` if it crosses `minAltDeg` within {@link MOVING_SEARCH_DAYS},
  * otherwise `always` or `never` according to where it is now. A rise or set that does not fall
  * inside that span is searched for up to {@link EXTENDED_SEARCH_DAYS} ahead.
- * `transitAltDeg` is the altitude at `nextTransit`.
  *
- * @throws {NoCulminationFoundError} if the scan finds no upper culmination, which no real body
- *   allows.
+ * @throws {NoCulminationFoundError} if the scan finds no upper or no lower culmination, which no
+ *   real body allows.
  */
 export function scannedEvents(sample: SampleAt, minAltDeg: number, jd: number): Events {
   const near = scan(sample, minAltDeg, jd, jd + MOVING_SEARCH_DAYS);
@@ -424,10 +455,8 @@ export function scannedEvents(sample: SampleAt, minAltDeg: number, jd: number): 
   };
   return {
     visibility,
-    transitAltDeg: sample(nextTransit).altDeg,
-    nextTransit,
-    lowerTransitAltDeg: sample(nextLowerTransit).altDeg,
-    nextLowerTransit,
+    nextTransit: transitAt(sample, nextTransit),
+    nextLowerTransit: transitAt(sample, nextLowerTransit),
     nextRise: nextCrossing(true),
     nextSet: nextCrossing(false),
   };
@@ -437,8 +466,7 @@ export function scannedEvents(sample: SampleAt, minAltDeg: number, jd: number): 
  * Events for any target starting at `jd`: analytic for fixed sources, numerical for moving
  * bodies (see {@link scannedEvents}).
  *
- * @throws {NoCulminationFoundError} if the numerical scan finds no upper culmination of a
- *   moving body.
+ * @throws {NoCulminationFoundError} if the numerical scan misses a culmination of a moving body.
  */
 export function events(target: Target, observer: Observer, minAltDeg: number, jd: number): Events {
   return target.kind === 'fixed'
@@ -464,12 +492,7 @@ export function scannedPasses(sample: SampleAt, minAltDeg: number, t0: number, t
     const culminationsInside = (upper: boolean): Transit[] =>
       result.culminations
         .filter((culmination) => culmination.upper === upper && culmination.jd >= start && culmination.jd <= end)
-        .map(({ jd }) => {
-          const atTransit = sample(jd);
-          // At culmination the azimuth is (numerically almost) due south or north.
-          const south = atTransit.azDeg > AZIMUTH_EAST_DEG && atTransit.azDeg < AZIMUTH_WEST_DEG;
-          return { jd, altDeg: atTransit.altDeg, azDeg: south ? AZIMUTH_SOUTH_DEG : AZIMUTH_NORTH_DEG };
-        });
+        .map(({ jd }) => transitAt(sample, jd));
     const altitudes = [
       ...result.samples.filter(({ jd }) => jd >= start && jd <= end).map((timed) => timed.sample.altDeg),
       sample(start).altDeg,

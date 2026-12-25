@@ -5,7 +5,8 @@ import type { Equatorial } from './coords';
 import { PLANETS, planetApparent } from './planets';
 import type { Planet } from './planets';
 import { sunApparent } from './sun';
-import { jdeFromJd, julianDay } from './time';
+import { julianDay } from './testUtil';
+import { jdeFromJd } from './time';
 
 function place(planet: Planet, jde: number): Equatorial {
   return planetApparent(planet, jde).ofDate.position;

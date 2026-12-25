@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isAbortError } from '../lib/abort';
 import { toSkyDataError } from '../skyData/skyData';
 import type { SkyDataError } from '../skyData/skyData';
 
@@ -22,7 +21,8 @@ const PENDING = { status: 'pending' } as const;
 
 /**
  * Lifecycle of what the user sets off (look up, save, delete): the imperative
- * counterpart of `useQuery`. Only the latest run can report; unmounting aborts it.
+ * counterpart of `useQuery`. Only the latest run can report; unmounting aborts it. An abort error
+ * from a run that was not aborted here is a failure like any other.
  */
 export function useAction<A, T>(perform: (arg: A, signal: AbortSignal) => Promise<T>): Action<A, T> {
   const [state, setState] = useState<ActionState<T>>(IDLE);
@@ -48,7 +48,7 @@ export function useAction<A, T>(perform: (arg: A, signal: AbortSignal) => Promis
           onSuccess?.(data);
         },
         (e: unknown) => {
-          if (controller.signal.aborted || isAbortError(e)) return;
+          if (controller.signal.aborted) return;
           setState({ status: 'error', error: toSkyDataError(e) });
         },
       );

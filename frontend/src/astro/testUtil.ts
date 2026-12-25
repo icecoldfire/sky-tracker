@@ -25,3 +25,17 @@ export function hms(h: number, m: number, s: number): number {
 export function dms(sign: 1 | -1, d: number, m: number, s: number): number {
   return sign * fromSexagesimal(d, m, s);
 }
+
+/** Last month that Meeus counts as month 13 or 14 of the preceding year (eq. 7.1). */
+const LAST_MONTH_OF_PRECEDING_YEAR = 2;
+const MONTHS_PER_YEAR = 12;
+
+/** Julian date of a Gregorian calendar date; `day` may carry a fraction (Meeus eq. 7.1). */
+export function julianDay(year: number, month: number, day: number): number {
+  const shifted = month <= LAST_MONTH_OF_PRECEDING_YEAR;
+  const y = shifted ? year - 1 : year;
+  const m = shifted ? month + MONTHS_PER_YEAR : month;
+  const a = Math.floor(y / 100);
+  const b = 2 - a + Math.floor(a / 4);
+  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + b - 1524.5;
+}

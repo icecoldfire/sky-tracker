@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { i18nFor } from '../i18n/i18n';
-import { makeObject, makePass, makePosition } from '../test/fixtures';
+import { makeObject, makePass, makePosition, makeWindowCulmination } from '../test/fixtures';
 import {
   DEFAULT_FILTERS,
+  filterCulminations,
   filterPasses,
   filterPositions,
   filtersActive,
@@ -164,5 +165,22 @@ describe('shortName', () => {
   it('prefers the shortest of name and aliases', () => {
     expect(shortName(makeObject())).toBe('Cas A');
     expect(shortName(makeObject({ name: 'Sun', aliases: [] }))).toBe('Sun');
+  });
+});
+
+describe('filterCulminations', () => {
+  const culminations = [
+    makeWindowCulmination(casA.object),
+    makeWindowCulmination(virA.object),
+    makeWindowCulmination(sun.object, { below_min_alt: true }),
+  ];
+
+  it('keeps the culminations of the objects that are shown, also below the minimum altitude', () => {
+    expect(ids(filterCulminations(culminations, all, DEFAULT_FILTERS))).toEqual(['cas-a', 'vir-a', 'sun']);
+    expect(ids(filterCulminations(culminations, all, { ...DEFAULT_FILTERS, query: 'virgo' }))).toEqual(['vir-a']);
+  });
+
+  it('leaves out objects that never reach the minimum altitude when only those that do are asked for', () => {
+    expect(ids(filterCulminations(culminations, all, { ...DEFAULT_FILTERS, reachableOnly: true }))).toEqual(['cas-a', 'vir-a']);
   });
 });

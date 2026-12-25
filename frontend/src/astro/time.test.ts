@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nutationAt } from './nutation';
-import { assertClose } from './testUtil';
+import { assertClose, julianDay } from './testUtil';
 import {
   J2000,
   SECONDS_PER_DAY,
@@ -14,7 +14,6 @@ import {
   gmstDeg,
   jdFromUnixSeconds,
   jdeFromJd,
-  julianDay,
   localSiderealDeg,
   unixSecondsFromJd,
 } from './time';

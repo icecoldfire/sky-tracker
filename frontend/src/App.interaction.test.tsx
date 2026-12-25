@@ -13,6 +13,7 @@ import {
 } from './test/appHarness';
 import { CATALOGUE_SIZE, CUSTOM_SOURCE, storeCustomObject } from './test/localData';
 import { stubObjectUrls } from './test/objectUrls';
+import { SkyDataError } from './skyData/skyData';
 
 const STORAGE_KEY = 'sky-tracker.site.v1';
 const SAVED_SITE = { name: 'Back garden', lat: 50.85, lon: 4.35, elevationM: 62 };
@@ -33,7 +34,8 @@ describe('App: site', () => {
     await user.clear(lat);
     await user.type(lat, '95');
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Latitude must be between \u221290 and 90.');
+    expect(within(form).getByText('Latitude must be between \u221290 and 90.').id).toBe(lat.getAttribute('aria-describedby'));
+    expect(document.activeElement).toBe(lat);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
     await user.clear(name);
@@ -57,7 +59,7 @@ describe('App: site', () => {
     expect(screen.getByRole('heading', { name: 'Sky over Back garden' })).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'Observing location' })).toBeNull();
     await objectsTable();
-    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({ lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, time: '2026-12-24T18:00:00Z' });
+    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({ lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' });
   });
 
   it('starts from the saved location on the next page load and can reset to the station', async () => {
@@ -66,14 +68,14 @@ describe('App: site', () => {
     const station = controlGroup('Station');
     expect(station.getByText('Back garden')).toBeTruthy();
     // The saved location is used for the very first calculation.
-    expect(jobParams(jobs(), 'sky')).toEqual([{ lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, time: '2026-12-24T18:00:00Z' }]);
+    expect(jobParams(jobs(), 'sky')).toEqual([{ lat: 50.85, lon: 4.35, elevation_m: 62, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' }]);
 
     await user.click(station.getByRole('button', { name: 'Change location' }));
     await user.click(screen.getByRole('button', { name: 'Reset to the station' }));
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(await station.findByText('Urania interferometer')).toBeTruthy();
     await objectsTable();
-    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({ ...STATION, min_alt: 20, time: '2026-12-24T18:00:00Z' });
+    expect(jobParams(jobs(), 'sky').at(-1)).toEqual({ ...STATION, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' });
   });
 });
 
@@ -183,6 +185,155 @@ describe('App: adding and deleting objects', () => {
       expect(await tableNames()).not.toContain('Garden Source');
     });
     expect(localStorage.getItem('sky-tracker.custom-objects.v1')).toBe('[]');
+  });
+});
+
+describe('App: a deletion belongs to the object it was begun for', () => {
+  const OTHER = 'Shed Source';
+
+  /** The page with two custom objects and the question whether to delete the first on screen. */
+  async function askToDeleteFirst() {
+    storeCustomObject(CUSTOM_SOURCE);
+    storeCustomObject({ ...CUSTOM_SOURCE, name: OTHER, dec_deg: 50 });
+    const app = await renderApp();
+    const deleteObject = vi.spyOn(app.skyData, 'deleteObject');
+    const select = async (name: string) => {
+      await app.user.click(within(await objectsTable()).getByRole('button', { name }));
+      return screen.findByRole('complementary', { name });
+    };
+    const first = await select(CUSTOM_SOURCE.name);
+    await app.user.click(within(first).getByRole('button', { name: 'Delete this custom object' }));
+    return { ...app, deleteObject, select, first };
+  }
+
+  /** A promise that is settled by hand. */
+  function manualPromise() {
+    const settlers: { resolve: () => void; reject: (reason: unknown) => void }[] = [];
+    const promise = new Promise<void>((resolve, reject) => {
+      settlers.push({ resolve, reject });
+    });
+    return {
+      promise,
+      resolve: () => {
+        settlers.forEach(({ resolve }) => {
+          resolve();
+        });
+      },
+      reject: (reason: unknown) => {
+        settlers.forEach(({ reject }) => {
+          reject(reason);
+        });
+      },
+    };
+  }
+
+  /** The panel offers to delete its object, and nothing has been begun. */
+  function expectNothingBegun(element: HTMLElement) {
+    const panel = within(element);
+    expect(panel.getByRole('button', { name: 'Delete this custom object' })).toBeTruthy();
+    expect(panel.queryByRole('group', { name: /^Confirm deleting/ })).toBeNull();
+    expect(panel.queryByRole('alert')).toBeNull();
+    expect(panel.queryByText('Deleting…')).toBeNull();
+  }
+
+  it('does not carry the question over to the next object', async () => {
+    const { select, deleteObject } = await askToDeleteFirst();
+    expectNothingBegun(await select(OTHER));
+    expectNothingBegun(await select(CUSTOM_SOURCE.name));
+    expect(deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('does not offer to retry a failed deletion on the next object', async () => {
+    const { user, select, first, deleteObject } = await askToDeleteFirst();
+    deleteObject.mockRejectedValue(new SkyDataError('storage', { code: 'storage_refused', detail: null }));
+    await user.click(within(first).getByRole('button', { name: 'Yes, delete' }));
+    expect((await within(first).findByRole('alert')).textContent).toContain('Could not delete the object');
+
+    const other = await select(OTHER);
+    expectNothingBegun(other);
+    expect(within(other).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(deleteObject).toHaveBeenCalledOnce();
+  });
+
+  it('does not show the next object as being deleted while the deletion is under way', async () => {
+    const { user, select, first, deleteObject } = await askToDeleteFirst();
+    deleteObject.mockReturnValue(new Promise<void>(() => undefined));
+    await user.click(within(first).getByRole('button', { name: 'Yes, delete' }));
+    expect(within(first).getByRole('button', { name: 'Deleting…' })).toBeTruthy();
+    expectNothingBegun(await select(OTHER));
+  });
+
+  it('completes a confirmed deletion whatever is selected by then, and keeps that selection', async () => {
+    const { user, select, first, deleteObject, skyData } = await askToDeleteFirst();
+    const allowed = manualPromise();
+    deleteObject.mockRestore();
+    const { deleteObject: perform } = skyData;
+    vi.spyOn(skyData, 'deleteObject').mockImplementation(async (id) => {
+      await allowed.promise;
+      return perform(id);
+    });
+    await user.click(within(first).getByRole('button', { name: 'Yes, delete' }));
+    await select(OTHER);
+    expect(await tableNames()).toContain(CUSTOM_SOURCE.name);
+
+    allowed.resolve();
+    await waitFor(async () => {
+      expect(await tableNames()).not.toContain(CUSTOM_SOURCE.name);
+    });
+    expect(await tableNames()).toContain(OTHER);
+    expect(screen.getByRole('complementary', { name: OTHER })).toBeTruthy();
+  });
+
+  it('shows a deletion that failed out of sight when its object is selected again', async () => {
+    const { user, select, first, deleteObject } = await askToDeleteFirst();
+    const refused = manualPromise();
+    deleteObject.mockReturnValue(refused.promise);
+    await user.click(within(first).getByRole('button', { name: 'Yes, delete' }));
+    expectNothingBegun(await select(OTHER));
+    refused.reject(new SkyDataError('storage', { code: 'storage_refused', detail: null }));
+    const again = await select(CUSTOM_SOURCE.name);
+    expect((await within(again).findByRole('alert')).textContent).toContain('Could not delete the object');
+  });
+});
+
+describe('App: settings the browser does not keep', () => {
+  const fill = () =>
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('no room', 'QuotaExceededError');
+    });
+  const notice = () => screen.queryByText(/^Not saved in this browser/)?.textContent;
+
+  it('names each of the four, until it can be saved again', async () => {
+    const { user } = await renderApp();
+    expect(notice()).toBeUndefined();
+    const setItem = fill();
+
+    await user.click(screen.getByRole('radio', { name: 'English (EN)' }));
+    expect(notice()).toBe('Not saved in this browser: Language');
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(notice()).toBe('Not saved in this browser: Theme, Language');
+    await user.click(screen.getByRole('checkbox', { name: 'Apply dish pointing' }));
+    expect(notice()).toBe('Not saved in this browser: Dish pointing, Theme, Language');
+    await user.click(controlGroup('Station').getByRole('button', { name: 'Change location' }));
+    await user.click(screen.getByRole('button', { name: 'Save location' }));
+    expect(notice()).toBe('Not saved in this browser: Observing location, Dish pointing, Theme, Language');
+    expect(screen.getByText('The browser says: no room')).toBeTruthy();
+
+    setItem.mockRestore();
+    await user.click(screen.getByRole('radio', { name: 'Light' }));
+    expect(notice()).toBe('Not saved in this browser: Observing location, Dish pointing, Language');
+  });
+
+  it('does not call a location saved that was not', async () => {
+    const { user } = await renderApp();
+    const change = controlGroup('Station').getByRole('button', { name: 'Change location' });
+    await user.click(change);
+    expect(screen.getByText('Saved in this browser only.')).toBeTruthy();
+    fill();
+    await user.click(screen.getByRole('button', { name: 'Save location' }));
+    await user.click(change);
+    expect(screen.queryByText('Saved in this browser only.')).toBeNull();
+    expect(screen.getByText('The browser did not save this location: it is used until the page is closed.')).toBeTruthy();
   });
 });
 

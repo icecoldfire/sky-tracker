@@ -1,8 +1,9 @@
 import { useCallback, useId, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import type { NewObject, ObjectKind, LookupResult, SkyObject } from '../model/types';
-import { DESCRIPTION_MAX_CHARS } from '../catalog/customObject';
-import { OBJECT_KINDS } from '../catalog/objectShape';
+import type { NewObject, LookupResult, SkyObject } from '../model/types';
+import { DEFAULT_KIND, DESCRIPTION_MAX_CHARS } from '../catalog/customObject';
+import { FIXED_KINDS } from '../catalog/objectShape';
+import type { FixedKind } from '../catalog/objectShape';
 import { useAction } from '../hooks/useAction';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
@@ -16,7 +17,6 @@ import type { SkyDataError } from '../skyData/skyData';
 import './AddObjectForm.css';
 
 const COORD_DIGITS = 5;
-const DEFAULT_KIND: ObjectKind = 'other';
 
 /** What went wrong with a lookup, and what to do about it. */
 function lookupFailureText(error: SkyDataError, name: string, { t, problem }: I18n): string {
@@ -82,7 +82,7 @@ export function AddObjectForm({ onCreated, onCancel }: AddObjectFormProps) {
   const [name, setName] = useState('');
   const [ra, setRa] = useState('');
   const [dec, setDec] = useState('');
-  const [kind, setKind] = useState<ObjectKind>(DEFAULT_KIND);
+  const [kind, setKind] = useState<FixedKind>(DEFAULT_KIND);
   const [flux, setFlux] = useState('');
   const [description, setDescription] = useState('');
   const [touched, setTouched] = useState({ ra: false, dec: false });
@@ -215,11 +215,11 @@ export function AddObjectForm({ onCreated, onCancel }: AddObjectFormProps) {
             id={`${id}-kind`}
             value={kind}
             onChange={(e) => {
-              const next = OBJECT_KINDS.find((k) => k === e.target.value);
+              const next = FIXED_KINDS.find((k) => k === e.target.value);
               if (next !== undefined) setKind(next);
             }}
           >
-            {OBJECT_KINDS.map((k) => (
+            {FIXED_KINDS.map((k) => (
               <option key={k} value={k}>
                 {t(`kinds.${k}`)}
               </option>

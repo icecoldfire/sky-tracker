@@ -5,16 +5,22 @@
 // rounded to four decimals, timestamps as UTC strings with whole seconds.
 
 import type {
+  BeamCrossing as BeamCrossingResult,
+  BeamCulmination as BeamCulminationResult,
   Pass,
   PassesResult,
   Position,
+  PositionBeam,
   SkyObject,
   SkyResult,
   TrackPoint,
   TrackResult,
   Transit as TransitResult,
+  WindowCulmination,
 } from '../model/types';
 import { DEG_PER_HOUR, FULL_TURN_DEG } from './angles';
+import { beamAround, beamCulminations, beamTrack } from './beamCrossings';
+import type { BeamCrossing, BeamCulmination } from './beamCrossings';
 import { BODIES } from './body';
 import type { Body } from './body';
 import { formatJd } from './clock';
@@ -22,6 +28,8 @@ import { MEAN_OF_DATE } from './coords';
 import { events, passes } from './events';
 import type { Events, PassInterval, Transit } from './events';
 import { roundHalfAwayFromZero, totalCompare } from './numeric';
+import { BEAM_WIDTH_RANGE, beamOffset, ELEVATION_RANGE, sideFromAzimuth } from './pointing';
+import type { Pointing } from './pointing';
 import { bodyTarget, createSampler, fixedJ2000, sampleTarget } from './target';
 import type { Observer, Sample, Target } from './target';
 import {
@@ -38,7 +46,7 @@ import {
 // ---------------------------------------------------------------------------------------------
 
 /** The values of a query that carry a name of their own in the messages. */
-export type AstroNumberField = 'lat' | 'lon' | 'min_alt' | 'hours';
+export type AstroNumberField = 'lat' | 'lon' | 'min_alt' | 'hours' | 'elevation' | 'beam_width';
 export type AstroTimeField = 'time' | 'from';
 
 /**
@@ -94,6 +102,8 @@ export interface SiteQuery {
 export interface SkyQuery extends SiteQuery {
   /** Minimum altitude for "observable", degrees, 0..89. */
   readonly minAlt: number;
+  /** Where the dishes point, for the crossings of their beam; null when that is not asked. */
+  readonly pointing: Pointing | null;
   /** The instant; a fraction of a second is dropped. Years 1800–2049. */
   readonly time: Date;
 }
@@ -101,6 +111,8 @@ export interface SkyQuery extends SiteQuery {
 export interface PassesQuery extends SiteQuery {
   /** Minimum altitude for "observable", degrees, 0..89. */
   readonly minAlt: number;
+  /** Where the dishes point, for the crossings of their beam; null when that is not asked. */
+  readonly pointing: Pointing | null;
   /** Start of the window; a fraction of a second is dropped. Years 1800–2049. */
   readonly from: Date;
   /** Length of the window in hours, 1..168 (fractions allowed). */
@@ -177,6 +189,15 @@ function observerOf(query: SiteQuery): Observer {
 
 function minAltOf(minAlt: number): number {
   return numberInRange('min_alt', minAlt, MIN_ALT_RANGE);
+}
+
+function pointingOf(pointing: Pointing | null): Pointing | null {
+  if (pointing === null) return null;
+  return {
+    elevationDeg: numberInRange('elevation', pointing.elevationDeg, ELEVATION_RANGE),
+    direction: pointing.direction,
+    beamWidthDeg: numberInRange('beam_width', pointing.beamWidthDeg, BEAM_WIDTH_RANGE),
+  };
 }
 
 /** Unix time in seconds of an instant within the supported years. */
@@ -285,18 +306,27 @@ function roundedSample(sample: Sample): Omit<InstantPosition, 'id'> {
   };
 }
 
-function positionOf(object: SkyObject, sample: Sample, next: Events, minAltDeg: number): Position {
+function positionOf(
+  object: SkyObject,
+  sample: Sample,
+  next: Events,
+  beam: PositionBeam | null,
+  minAltDeg: number,
+): Position {
   return {
     object,
     ...roundedSample(sample),
     is_up: sample.altDeg >= minAltDeg,
     visibility: next.visibility,
-    transit_alt_deg: roundAngle(next.transitAltDeg),
-    next_transit: timestamp(next.nextTransit),
-    lower_transit_alt_deg: roundAngle(next.lowerTransitAltDeg),
-    next_lower_transit: timestamp(next.nextLowerTransit),
+    transit_alt_deg: roundAngle(next.nextTransit.altDeg),
+    transit_az_deg: next.nextTransit.azDeg,
+    next_transit: timestamp(next.nextTransit.jd),
+    lower_transit_alt_deg: roundAngle(next.nextLowerTransit.altDeg),
+    lower_transit_az_deg: next.nextLowerTransit.azDeg,
+    next_lower_transit: timestamp(next.nextLowerTransit.jd),
     next_rise: next.nextRise === null ? null : timestamp(next.nextRise),
     next_set: next.nextSet === null ? null : timestamp(next.nextSet),
+    beam,
   };
 }
 
@@ -314,6 +344,28 @@ function passOf(object: SkyObject, pass: PassInterval): Pass {
     transits: pass.transits.map(transitOf),
     lower_transits: pass.lowerTransits.map(transitOf),
     max_alt_deg: roundAngle(pass.maxAltDeg),
+  };
+}
+
+function crossingOf(crossing: BeamCrossing): BeamCrossingResult {
+  return crossing.kind === 'crossing'
+    ? { kind: 'crossing', entry: timestamp(crossing.entry), exit: timestamp(crossing.exit) }
+    : { kind: crossing.kind };
+}
+
+function beamCulminationOf(
+  { culmination, transit, crossing }: BeamCulmination,
+  pointing: Pointing,
+  minAltDeg: number,
+): BeamCulminationResult {
+  const { distanceDeg, direction } = beamOffset({ altDeg: transit.altDeg, side: sideFromAzimuth(transit.azDeg) }, pointing);
+  return {
+    culmination,
+    transit: transitOf(transit),
+    offset_deg: roundAngle(distanceDeg),
+    offset_direction: direction,
+    below_min_alt: transit.altDeg < minAltDeg,
+    crossing: crossingOf(crossing),
   };
 }
 
@@ -354,22 +406,60 @@ export function compareCodePoints(a: string, b: string): number {
  */
 const TRACK_END_SLACK_DAYS = 1e-3 / SECONDS_PER_DAY;
 
+/** How a target relates to the beam at `jd`. */
+function positionBeamOf(
+  target: Target,
+  observer: Observer,
+  pointing: Pointing,
+  minAltDeg: number,
+  jd: number,
+): PositionBeam {
+  const { nextTransit, culmination } = beamAround(beamTrack(target, observer, pointing), jd);
+  return { next_transit: crossingOf(nextTransit), culmination: beamCulminationOf(culmination, pointing, minAltDeg) };
+}
+
+/** The culminations of an object that matter for the beam during `[from, to]`, with their instants (JD). */
+function windowCulminationsOf(
+  object: SkyObject,
+  target: Target,
+  observer: Observer,
+  pointing: Pointing,
+  minAltDeg: number,
+  from: number,
+  to: number,
+): { readonly jd: number; readonly culmination: WindowCulmination }[] {
+  return beamCulminations(beamTrack(target, observer, pointing), minAltDeg, from, to).map((entry) => {
+    const { transit, crossing } = entry;
+    return {
+      jd: transit.jd,
+      culmination: {
+        object,
+        ...beamCulminationOf(entry, pointing, minAltDeg),
+        starts_before_window: crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.entry < from),
+        ends_after_window: crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.exit > to),
+      },
+    };
+  });
+}
+
 /**
- * The sky: where every object is at `time`, with its next transit, rise and set; sorted
- * by altitude, highest first.
+ * The sky: where every object is at `time`, with its next transit, rise and set and, with a
+ * pointing, how it relates to the beam; sorted by altitude, highest first.
  *
  * @throws {AstroInputError} if a value of the query is not valid.
  */
 export function computeSky(objects: readonly SkyObject[], query: SkyQuery): SkyResult {
   const observer = observerOf(query);
   const minAlt = minAltOf(query.minAlt);
+  const pointing = pointingOf(query.pointing);
   const jd = wholeSecondJd('time', query.time);
 
   const rows = objects.map((object) => {
     const target = targetOf(object, jd);
     const sample = sampleTarget(target, jd, observer);
     const next = events(target, observer, minAlt, jd);
-    return { altDeg: sample.altDeg, position: positionOf(object, sample, next, minAlt) };
+    const beam = pointing && positionBeamOf(target, observer, pointing, minAlt, jd);
+    return { altDeg: sample.altDeg, position: positionOf(object, sample, next, beam, minAlt) };
   });
   // `Array.prototype.sort` is stable: objects at the same altitude keep their order.
   rows.sort((a, b) => totalCompare(b.altDeg, a.altDeg));
@@ -379,29 +469,40 @@ export function computeSky(objects: readonly SkyObject[], query: SkyQuery): SkyR
     site: { lat: observer.latDeg, lon: observer.lonDeg },
     min_alt: minAlt,
     lst_hours: lstHours(localSiderealDeg(jd, observer.lonDeg, MEAN_OF_DATE)),
+    pointing,
     positions: rows.map((row) => row.position),
   };
 }
 
 /**
- * The passes: every stretch above `minAlt` of every object within the window; sorted by
- * start, then by object name.
+ * The passes: every stretch above `minAlt` of every object within the window, sorted by start, then
+ * by object name; and, with a pointing, the culminations that matter for the beam, sorted by time,
+ * then by object name.
  *
  * @throws {AstroInputError} if a value of the query is not valid.
  */
 export function computePasses(objects: readonly SkyObject[], query: PassesQuery): PassesResult {
   const observer = observerOf(query);
   const minAlt = minAltOf(query.minAlt);
+  const pointing = pointingOf(query.pointing);
   const from = wholeSecondJd('from', query.from);
   const to = from + windowDays(query.hours);
 
-  const rows = objects.flatMap((object) =>
-    passes(targetOf(object, from), observer, minAlt, from, to).map((pass) => ({
-      start: pass.start,
-      pass: passOf(object, pass),
-    })),
+  const targets = objects.map((object) => ({ object, target: targetOf(object, from) }));
+  const rows = targets.flatMap(({ object, target }) =>
+    passes(target, observer, minAlt, from, to).map((pass) => ({ start: pass.start, pass: passOf(object, pass) })),
   );
   rows.sort((a, b) => totalCompare(a.start, b.start) || compareCodePoints(a.pass.object.name, b.pass.object.name));
+
+  const culminations =
+    pointing === null
+      ? []
+      : targets.flatMap(({ object, target }) =>
+          windowCulminationsOf(object, target, observer, pointing, minAlt, from, to),
+        );
+  culminations.sort(
+    (a, b) => totalCompare(a.jd, b.jd) || compareCodePoints(a.culmination.object.name, b.culmination.object.name),
+  );
 
   return {
     from: timestamp(from),
@@ -409,6 +510,8 @@ export function computePasses(objects: readonly SkyObject[], query: PassesQuery)
     site: { lat: observer.latDeg, lon: observer.lonDeg },
     min_alt: minAlt,
     passes: rows.map((row) => row.pass),
+    pointing,
+    beam_culminations: culminations.map((row) => row.culmination),
   };
 }
 

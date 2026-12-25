@@ -76,21 +76,23 @@ npm run build
 npm test
 ```
 
-## Deploy to Cloudflare Pages
+## Deploy to Cloudflare
 
 `npm run build` writes a self-contained site to `frontend/dist/`. Asset URLs are relative, so it
 works from any static host and from any folder.
 
-For Cloudflare Pages with the Git integration, create a Pages project from this repository with:
+The site is published as a Cloudflare Worker that serves static files only;
+`frontend/wrangler.jsonc` tells Wrangler to upload `dist/`. With the Git integration (Workers
+Builds), connect this repository and set:
 
 | Setting | Value |
 |---|---|
 | Production branch | `main` |
-| Framework preset | None |
 | Root directory | `frontend` |
 | Build command | `npm run build` |
-| Build output directory | `dist` |
+| Deploy command | `npx wrangler deploy` |
 
+The `name` in `frontend/wrangler.jsonc` is the name of the Worker in the Cloudflare dashboard.
 The Node.js version is taken from `frontend/.node-version`. The response headers (a strict
 Content-Security-Policy, and long-lived caching for the hashed files under `assets/`) come from
 `frontend/public/_headers`, which the build copies into `dist/`.
@@ -101,7 +103,7 @@ To deploy from your own machine instead:
 cd frontend
 npm ci
 npm run build
-npx wrangler pages deploy dist --project-name <your-project>
+npx wrangler deploy
 ```
 
 ## Credits and sources

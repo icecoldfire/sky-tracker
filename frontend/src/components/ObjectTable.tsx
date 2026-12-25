@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { EXTENDED_SEARCH_DAYS } from '../astro/limits';
 import type { Position } from '../model/types';
 import { useI18n } from '../i18n/context';
 import { DEFAULT_SORT_DIRECTION, nextRiseSetEvent, sortPositions } from '../lib/filter';
@@ -49,7 +50,7 @@ function RiseSet({ position, minAlt, reference, tz }: RiseSetProps) {
   if (position.visibility === 'always') return t('table.always');
   if (position.visibility === 'never') return t('table.never', { limit: format.deg(minAlt, 0) });
   const event = nextRiseSetEvent(position);
-  if (!event) return <NoValue label={t(position.is_up ? 'table.noSet' : 'table.noRise')} />;
+  if (!event) return <NoValue label={t(position.is_up ? 'table.noSet' : 'table.noRise', { count: EXTENDED_SEARCH_DAYS })} />;
   const time = format.clockRelative(event.time, reference, tz);
   return t(event.type === 'set' ? 'table.sets' : 'table.rises', { time });
 }

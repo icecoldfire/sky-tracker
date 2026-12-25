@@ -2,6 +2,7 @@
 // the first of the browser's preferred languages that the app speaks.
 
 import { readSetting, writeSetting } from '../lib/settingStorage';
+import type { SaveResult } from '../lib/settingStorage';
 import { LANGUAGES } from './locales';
 import type { Language } from './locales';
 
@@ -38,8 +39,8 @@ export function loadLanguageChoice(): LanguageChoice {
   return parseLanguageChoice(readSetting(LANGUAGE_STORAGE_KEY));
 }
 
-export function saveLanguageChoice(choice: LanguageChoice): void {
-  writeSetting(LANGUAGE_STORAGE_KEY, choice === DEFAULT_LANGUAGE_CHOICE ? null : choice);
+export function saveLanguageChoice(choice: LanguageChoice): SaveResult {
+  return writeSetting(LANGUAGE_STORAGE_KEY, choice === DEFAULT_LANGUAGE_CHOICE ? null : choice);
 }
 
 /** Tells the browser (and assistive technology) which language the page is in. */

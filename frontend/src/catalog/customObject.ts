@@ -3,14 +3,18 @@
 import { FULL_TURN_DEG, MAX_DEC_DEG } from '../astro/angles';
 import type { ObjectProblem } from '../model/problem';
 import type { NewObject, SkyObject } from '../model/types';
+import { isFixedKind } from './objectShape';
+import type { FixedKind } from './objectShape';
 import { slug } from './slug';
 
 export const NAME_MAX_CHARS = 80;
 export const DESCRIPTION_MAX_CHARS = 500;
+/** The kind of an object whose kind is not given. */
+export const DEFAULT_KIND: FixedKind = 'other';
 const CUSTOM_ID_PREFIX = 'custom-';
 
-/** An object added by the user: always `source: "custom"`, always with coordinates. */
-export type CustomObject = SkyObject & { source: 'custom'; ra_deg: number; dec_deg: number };
+/** An object added by the user: always `source: "custom"`, always with coordinates and of a kind that has them. */
+export type CustomObject = SkyObject & { source: 'custom'; kind: FixedKind; ra_deg: number; dec_deg: number };
 
 /** A new object was refused; `problem` says which rule it breaks. */
 export class ObjectInputError extends Error {
@@ -54,6 +58,8 @@ export function newCustomObject(input: NewObject): CustomObject {
   if (!(Math.abs(input.dec_deg) <= MAX_DEC_DEG)) {
     throw new ObjectInputError({ code: 'object_dec_range' });
   }
+  const kind = input.kind ?? DEFAULT_KIND;
+  if (!isFixedKind(kind)) throw new ObjectInputError({ code: 'object_kind_moving' });
   const flux = input.flux_jy_1400 ?? null;
   if (flux !== null && !(flux >= 0 && Number.isFinite(flux))) {
     throw new ObjectInputError({ code: 'object_flux_invalid' });
@@ -66,7 +72,7 @@ export function newCustomObject(input: NewObject): CustomObject {
     id,
     name,
     aliases: [],
-    kind: input.kind ?? 'other',
+    kind,
     source: 'custom',
     ra_deg: input.ra_deg,
     dec_deg: input.dec_deg,

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { isAbortError } from '../lib/abort';
 import { toSkyDataError } from '../skyData/skyData';
 import type { SkyDataError } from '../skyData/skyData';
 
@@ -40,7 +39,8 @@ interface Outcome {
  *   after it fails: an answer for another site or catalogue would be wrong, not merely old.
  *
  * Late answers can never win: every run gets its own AbortController, which is aborted as
- * soon as the key changes or the component unmounts, and aborted runs are ignored.
+ * soon as the key changes or the component unmounts, and aborted runs are ignored. Only that
+ * signal counts: an abort error from a run that is still wanted is a failure like any other.
  */
 export function useQuery<T>(
   key: string | null,
@@ -63,7 +63,7 @@ export function useQuery<T>(
         setOutcome({ token, error: undefined });
       },
       (e: unknown) => {
-        if (controller.signal.aborted || isAbortError(e)) return;
+        if (controller.signal.aborted) return;
         setOutcome({ token, error: toSkyDataError(e) });
       },
     );

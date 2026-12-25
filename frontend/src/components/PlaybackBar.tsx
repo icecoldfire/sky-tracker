@@ -5,12 +5,13 @@ import { useI18n } from '../i18n/context';
 import { MS_PER_MINUTE } from '../lib/duration';
 import { formatLst } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
-import { PAGE_STEPS, SPEED_IDS } from '../lib/playback';
+import { PAGE_STEPS, SPEED_IDS, STEP_MS } from '../lib/playback';
 import type { PlaybackController } from '../lib/playbackController';
 import { useSkyData } from '../skyData/context';
 import './PlaybackBar.css';
 
 const ICON_SIZE = 16;
+const STEP_MINUTES = STEP_MS / MS_PER_MINUTE;
 
 /** Steps the keys of the scrubber move the animated time by; negative is back. */
 const KEY_STEPS: Readonly<Record<string, number>> = {
@@ -101,7 +102,7 @@ export function PlaybackBar({ controller, planMs, lonDeg, tz }: PlaybackBarProps
         <button
           type="button"
           className="playback__button"
-          aria-label={t('playback.stepBack')}
+          aria-label={t('playback.stepBack', { count: STEP_MINUTES })}
           disabled={offsetMs === 0}
           onClick={() => {
             controller.dispatch({ type: 'step', steps: -1 });
@@ -122,7 +123,7 @@ export function PlaybackBar({ controller, planMs, lonDeg, tz }: PlaybackBarProps
         <button
           type="button"
           className="playback__button"
-          aria-label={t('playback.stepForward')}
+          aria-label={t('playback.stepForward', { count: STEP_MINUTES })}
           disabled={atEnd}
           onClick={() => {
             controller.dispatch({ type: 'step', steps: 1 });

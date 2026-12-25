@@ -6,30 +6,40 @@ import {
   loadSiteOverride,
   parseSiteOverride,
   saveSiteOverride,
-  validateSite,
+  siteProblems,
 } from './siteStorage';
 import type { SiteOverride } from './siteStorage';
 
 const HOME: SiteOverride = { name: 'Home', lat: 50.5, lon: 4.1, elevationM: 35 };
 const site = (changes: Partial<SiteOverride>): SiteOverride => ({ ...HOME, ...changes });
 
-describe('validateSite', () => {
+describe('siteProblems', () => {
   it('accepts a named site inside the coordinate ranges', () => {
-    expect(validateSite(HOME)).toBeNull();
-    expect(validateSite(site({ lat: -90, lon: 180 }))).toBeNull();
-    expect(validateSite(site({ elevationM: SITE_ELEVATION_MIN_M }))).toBeNull();
-    expect(validateSite(site({ elevationM: SITE_ELEVATION_MAX_M }))).toBeNull();
+    expect(siteProblems(HOME)).toEqual({});
+    expect(siteProblems(site({ lat: -90, lon: 180 }))).toEqual({});
+    expect(siteProblems(site({ elevationM: SITE_ELEVATION_MIN_M }))).toEqual({});
+    expect(siteProblems(site({ elevationM: SITE_ELEVATION_MAX_M }))).toEqual({});
   });
 
   it('says what is wrong', () => {
-    expect(validateSite(site({ name: '  ' }))).toEqual({ code: 'site_name_required' });
-    expect(validateSite(site({ lat: 91 }))).toEqual({ code: 'latitude_range' });
-    expect(validateSite(site({ lat: Number.NaN }))).toEqual({ code: 'latitude_range' });
-    expect(validateSite(site({ lon: -181 }))).toEqual({ code: 'longitude_range' });
+    expect(siteProblems(site({ name: '  ' }))).toEqual({ name: { code: 'site_name_required' } });
+    expect(siteProblems(site({ lat: 91 }))).toEqual({ lat: { code: 'latitude_range' } });
+    expect(siteProblems(site({ lat: Number.NaN }))).toEqual({ lat: { code: 'latitude_range' } });
+    expect(siteProblems(site({ lon: -181 }))).toEqual({ lon: { code: 'longitude_range' } });
+  });
+
+  it('reports every field that is wrong, not only the first', () => {
+    expect(siteProblems({ name: '', lat: 91, lon: 181, elevationM: 0 })).toEqual({
+      name: { code: 'site_name_required' },
+      lat: { code: 'latitude_range' },
+      lon: { code: 'longitude_range' },
+    });
   });
 
   it.each([SITE_ELEVATION_MIN_M - 1, SITE_ELEVATION_MAX_M + 1, Number.NaN])('refuses a height of %d m', (elevationM) => {
-    expect(validateSite(site({ elevationM }))).toEqual({ code: 'site_elevation_range', min: -500, max: 9000 });
+    expect(siteProblems(site({ elevationM }))).toEqual({
+      elevationM: { code: 'site_elevation_range', min: -500, max: 9000 },
+    });
   });
 });
 

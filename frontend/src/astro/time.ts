@@ -39,20 +39,6 @@ export function unixSecondsFromJd(jd: number): number {
   return (jd - UNIX_EPOCH_JD) * SECONDS_PER_DAY;
 }
 
-/** Last month that Meeus counts as month 13 or 14 of the preceding year (eq. 7.1). */
-const LAST_MONTH_OF_PRECEDING_YEAR = 2;
-const MONTHS_PER_YEAR = 12;
-
-/** Julian date of a Gregorian calendar date; `day` may carry a fraction (Meeus eq. 7.1). */
-export function julianDay(year: number, month: number, day: number): number {
-  const shifted = month <= LAST_MONTH_OF_PRECEDING_YEAR;
-  const y = shifted ? year - 1 : year;
-  const m = shifted ? month + MONTHS_PER_YEAR : month;
-  const a = Math.floor(y / 100);
-  const b = 2 - a + Math.floor(a / 4);
-  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + b - 1524.5;
-}
-
 /** Julian centuries since J2000.0. */
 export function centuriesSinceJ2000(jd: number): number {
   return (jd - J2000) / DAYS_PER_CENTURY;

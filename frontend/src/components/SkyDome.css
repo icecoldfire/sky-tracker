@@ -137,9 +137,22 @@
   text-decoration: underline;
 }
 
-.dome__tooltip {
+.dome__tooltip-area {
   position: absolute;
   z-index: 10;
+}
+
+.dome__tooltip-area--above {
+  padding-bottom: var(--sp-3);
+  transform: translate(-50%, -100%);
+}
+
+.dome__tooltip-area--below {
+  padding-top: var(--sp-3);
+  transform: translate(-50%, 0);
+}
+
+.dome__tooltip {
   display: flex;
   flex-direction: column;
   width: max-content;
@@ -148,15 +161,6 @@
   background: var(--ground);
   border: var(--rule-width) solid var(--edge);
   font-size: var(--fs-label);
-  pointer-events: none;
-}
-
-.dome__tooltip--above {
-  transform: translate(-50%, calc(-100% - var(--sp-3)));
-}
-
-.dome__tooltip--below {
-  transform: translate(-50%, var(--sp-3));
 }
 
 .dome__empty {

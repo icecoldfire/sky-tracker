@@ -18,6 +18,17 @@ export const OBJECT_KINDS = [
   'other',
 ] as const satisfies readonly ObjectKind[];
 
+/** The kinds of the bodies of the solar system, which move among the stars. */
+const MOVING_KINDS = ['sun', 'moon', 'planet'] as const satisfies readonly ObjectKind[];
+
+/** A kind an object with fixed coordinates can be. */
+export type FixedKind = Exclude<ObjectKind, (typeof MOVING_KINDS)[number]>;
+
+export const isFixedKind = (kind: ObjectKind): kind is FixedKind => !MOVING_KINDS.some((moving) => moving === kind);
+
+/** The kinds to choose from for an object of the user's own. */
+export const FIXED_KINDS: readonly FixedKind[] = OBJECT_KINDS.filter(isFixedKind);
+
 export const parseObjectKind: Parser<ObjectKind> = oneOf(OBJECT_KINDS);
 export const parseObjectSource: Parser<ObjectSource> = oneOf(['builtin', 'solar_system', 'custom']);
 

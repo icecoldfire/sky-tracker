@@ -24,8 +24,8 @@ const NOON = new Date('2026-12-24T12:00:00Z');
 describe('a Julian date that is not a timestamp', () => {
   it('is reported as a typed internal error', () => {
     const runs = [
-      () => computeSky([SOURCE], { ...SITE, minAlt: 20, time: NOON }),
-      () => computePasses([SOURCE], { ...SITE, minAlt: 20, from: NOON, hours: 24 }),
+      () => computeSky([SOURCE], { ...SITE, minAlt: 20, pointing: null, time: NOON }),
+      () => computePasses([SOURCE], { ...SITE, minAlt: 20, pointing: null, from: NOON, hours: 24 }),
       () => computeTrack(SOURCE, { ...SITE, from: NOON, hours: 24, stepMin: 10 }),
     ];
     for (const run of runs) {

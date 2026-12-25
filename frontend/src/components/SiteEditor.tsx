@@ -1,36 +1,51 @@
-import { useId, useState } from 'react';
-import type { SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { RefObject, SubmitEvent } from 'react';
 import { useI18n } from '../i18n/context';
 import { parseDecimal } from '../lib/decimal';
-import { DEFAULT_SITE_ELEVATION_M, validateSite } from '../lib/siteStorage';
-import type { SiteOverride } from '../lib/siteStorage';
+import { DEFAULT_SITE_ELEVATION_M, siteProblems } from '../lib/siteStorage';
+import type { SiteField, SiteOverride } from '../lib/siteStorage';
 import type { Problem } from '../model/problem';
 import './SiteEditor.css';
 
 const COORD_INPUT_DIGITS = 4;
 const ELEVATION_INPUT_DIGITS = 0;
+/** The fields in the order they are on the form. */
+const FIELDS: readonly SiteField[] = ['name', 'lat', 'lon', 'elevationM'];
 
-interface NumberFieldProps {
+interface FieldProps {
   label: string;
   value: string;
+  /** The field holds a number. */
+  numeric?: boolean;
+  /** What is wrong with the value, once the user has tried to save it. */
+  error: string | null;
+  inputRef: RefObject<HTMLInputElement | null>;
   onChange: (text: string) => void;
 }
 
-function NumberField({ label, value, onChange }: NumberFieldProps) {
+function Field({ label, value, numeric = false, error, inputRef, onChange }: FieldProps) {
   const id = useId();
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
-        className="num"
+        ref={inputRef}
+        className={numeric ? 'num' : undefined}
         type="text"
-        inputMode="decimal"
+        inputMode={numeric ? 'decimal' : 'text'}
         value={value}
+        aria-invalid={error !== null}
+        aria-describedby={error === null ? undefined : `${id}-error`}
         onChange={(e) => {
           onChange(e.target.value);
         }}
       />
+      {error !== null && (
+        <p id={`${id}-error`} className="field__help field__help--error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -38,16 +53,22 @@ function NumberField({ label, value, onChange }: NumberFieldProps) {
 interface SiteEditorProps {
   /** Values to start from: the site currently in use. */
   initial: SiteOverride;
-  /** Whether a saved override is active (enables "Reset to the station"). */
+  /** Whether a location of the user is in use (enables "Reset to the station"). */
   overridden: boolean;
+  /** Whether the browser kept the location when it was last saved. */
+  stored: boolean;
   onSave: (site: SiteOverride) => void;
   onReset: () => void;
   onClose: () => void;
 }
 
-export function SiteEditor({ initial, overridden, onSave, onReset, onClose }: SiteEditorProps) {
+/** The form for a location of the user's own. It takes the focus when it opens. */
+export function SiteEditor({ initial, overridden, stored, onSave, onReset, onClose }: SiteEditorProps) {
   const { t, format, problem: textOf } = useI18n();
-  const id = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const latRef = useRef<HTMLInputElement>(null);
+  const lonRef = useRef<HTMLInputElement>(null);
+  const elevationRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(initial.name);
   const initialLat = format.fixed(initial.lat, COORD_INPUT_DIGITS);
   const initialLon = format.fixed(initial.lon, COORD_INPUT_DIGITS);
@@ -55,54 +76,81 @@ export function SiteEditor({ initial, overridden, onSave, onReset, onClose }: Si
   const [lon, setLon] = useState(initialLon);
   /** The height as typed; null until the user types one. */
   const [typedElevation, setTypedElevation] = useState<string | null>(null);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  /** The user has tried to save: from then on the fields say what is wrong with them. */
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
 
   // The height belongs to the place: at other coordinates the one of the old place means nothing.
-  const latValue = parseDecimal(lat) ?? Number.NaN;
-  const lonValue = parseDecimal(lon) ?? Number.NaN;
+  const latValue = parseDecimal(lat);
+  const lonValue = parseDecimal(lon);
   const samePlace = latValue === parseDecimal(initialLat) && lonValue === parseDecimal(initialLon);
   const elevation =
     typedElevation ?? format.fixed(samePlace ? initial.elevationM : DEFAULT_SITE_ELEVATION_M, ELEVATION_INPUT_DIGITS);
+  const elevationValue = typedElevation === null && samePlace ? initial.elevationM : parseDecimal(elevation);
+
+  const site: SiteOverride = {
+    name: name.trim(),
+    // The fields show rounded values: a place that was not changed keeps its exact ones.
+    lat: samePlace ? initial.lat : (latValue ?? Number.NaN),
+    lon: samePlace ? initial.lon : (lonValue ?? Number.NaN),
+    elevationM: elevationValue ?? Number.NaN,
+  };
+  const problems = siteProblems(site);
+  const sentence = (problem: Problem | undefined): string | null => (problem === undefined ? null : textOf(problem));
+  const errors: Readonly<Record<SiteField, string | null>> = {
+    name: sentence(problems.name),
+    lat: latValue === null ? t('site.notNumber.latitude') : sentence(problems.lat),
+    lon: lonValue === null ? t('site.notNumber.longitude') : sentence(problems.lon),
+    elevationM: elevationValue === null ? t('site.notNumber.elevation') : sentence(problems.elevationM),
+  };
+  const shownError = (field: SiteField): string | null => (submitted ? errors[field] : null);
 
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const site: SiteOverride = {
-      name: name.trim(),
-      // The fields show rounded values: a place that was not changed keeps its exact ones.
-      lat: samePlace ? initial.lat : latValue,
-      lon: samePlace ? initial.lon : lonValue,
-      elevationM:
-        typedElevation === null && samePlace ? initial.elevationM : (parseDecimal(elevation) ?? Number.NaN),
-    };
-    const found = validateSite(site);
-    setProblem(found);
-    if (found === null) onSave(site);
+    setSubmitted(true);
+    const firstWrong = FIELDS.find((field) => errors[field] !== null);
+    if (firstWrong === undefined) {
+      onSave(site);
+      return;
+    }
+    // The field reads out its error when it gets the focus.
+    const inputs = { name: nameRef, lat: latRef, lon: lonRef, elevationM: elevationRef };
+    inputs[firstWrong].current?.focus();
   };
 
   return (
     <form className="site-editor" aria-label={t('site.title')} noValidate onSubmit={submit}>
-      <div className="field">
-        <label htmlFor={`${id}-name`}>{t('site.name')}</label>
-        <input
-          id={`${id}-name`}
-          type="text"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-          }}
+      <Field label={t('site.name')} value={name} error={shownError('name')} inputRef={nameRef} onChange={setName} />
+      <div className="site-editor__coords">
+        <Field
+          label={t('site.latitude')}
+          value={lat}
+          numeric
+          error={shownError('lat')}
+          inputRef={latRef}
+          onChange={setLat}
+        />
+        <Field
+          label={t('site.longitude')}
+          value={lon}
+          numeric
+          error={shownError('lon')}
+          inputRef={lonRef}
+          onChange={setLon}
+        />
+        <Field
+          label={t('site.elevation')}
+          value={elevation}
+          numeric
+          error={shownError('elevationM')}
+          inputRef={elevationRef}
+          onChange={setTypedElevation}
         />
       </div>
-      <div className="site-editor__coords">
-        <NumberField label={t('site.latitude')} value={lat} onChange={setLat} />
-        <NumberField label={t('site.longitude')} value={lon} onChange={setLon} />
-        <NumberField label={t('site.elevation')} value={elevation} onChange={setTypedElevation} />
-      </div>
-      {problem !== null && (
-        <p className="field__help field__help--error" role="alert">
-          {textOf(problem)}
-        </p>
-      )}
-      <p className="field__help">{t('site.stored')}</p>
+      <p className="field__help">{t(stored ? 'site.stored' : 'site.notStored')}</p>
       <div className="site-editor__actions">
         <button type="submit" className="btn btn--primary">
           {t('site.save')}

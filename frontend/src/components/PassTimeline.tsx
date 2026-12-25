@@ -1,27 +1,25 @@
 import { useMemo } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { HOURS_PER_DAY } from '../astro/time';
-import type { Pass, Transit } from '../model/types';
+import type { BeamCrossing, Pass, Transit } from '../model/types';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useI18n } from '../i18n/context';
 import type { I18n } from '../i18n/i18n';
-import { crossingText, passSpanText } from '../i18n/phrases';
-import type { BeamCrossing } from '../lib/beam';
-import { crossesBeam, passCulminations } from '../lib/beamSchedule';
-import type { Beam } from '../lib/beamSchedule';
+import { beamNotes, crossingText, passSpanText } from '../i18n/phrases';
+import { buildBeamSchedule, crossesBeam, isInProgress } from '../lib/beamSchedule';
+import type { BeamScheduleEntry, WindowBeam } from '../lib/beamSchedule';
 import { MS_PER_MINUTE } from '../lib/duration';
 import type { TimeZoneMode } from '../lib/format';
 import {
   axisTicks,
-  clamp01,
   buildTimelineRows,
-  buildTransitSchedule,
+  clamp01,
   intervalWithin,
   passGeometry,
   tickStepHours,
   timeToFraction,
 } from '../lib/timeline';
-import type { AxisTick, ScheduleEntry } from '../lib/timeline';
+import type { AxisTick } from '../lib/timeline';
 import './PassTimeline.css';
 
 const FALLBACK_SCALE_WIDTH = 640;
@@ -36,49 +34,119 @@ function percent(fraction: number): string {
   return `${(fraction * PERCENT).toFixed(PERCENT_DIGITS)}%`;
 }
 
-/** Where the beam crossing of one transit sits on its pass's bar, as fractions of the bar. */
-function beamSpan(crossing: BeamCrossing, pass: Pass): { left: number; width: number } | null {
+/** Where a time in the beam sits in the window, as fractions of it; null when it is outside. */
+function beamSpan(crossing: BeamCrossing, fromMs: number, toMs: number): { left: number; width: number } | null {
   if (crossing.kind === 'miss') return null;
   if (crossing.kind === 'stays') return { left: 0, width: 1 };
-  return intervalWithin(crossing.entryMs, crossing.exitMs, Date.parse(pass.start), Date.parse(pass.end));
+  return intervalWithin(Date.parse(crossing.entry), Date.parse(crossing.exit), fromMs, toMs);
 }
 
-/** Where a culmination sits on its pass's bar, 0..1. */
-function transitFraction(transit: Transit, pass: Pass): number {
-  return clamp01(timeToFraction(Date.parse(transit.time), Date.parse(pass.start), Date.parse(pass.end)));
+/** The class of a time in the beam: with a pointed end where the crossing goes on beyond the window. */
+function beamSpanClass({ crossing, starts_before_window, ends_after_window, pass }: BeamScheduleEntry): string {
+  const clipped = crossing.kind === 'crossing';
+  return [
+    'beam-span',
+    pass === null ? 'beam-span--alone' : '',
+    clipped && starts_before_window ? 'beam-span--open-start' : '',
+    clipped && ends_after_window ? 'beam-span--open-end' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
-/** One culmination of a pass that is marked on its bar; `crossing` is null without a beam. */
-type Mark = ScheduleEntry & { crossing: BeamCrossing | null };
-
-function marksOf(pass: Pass, beam: Beam | null): Mark[] {
-  if (beam !== null) return passCulminations(pass, beam);
-  return buildTransitSchedule([pass]).map((entry) => ({ ...entry, crossing: null }));
-}
-
-function passDescription(pass: Pass, marks: readonly Mark[], from: string, tz: TimeZoneMode, i18n: I18n): string {
-  const { t, format } = i18n;
-  const clock = (iso: string): string => format.clockRelative(iso, from, tz);
-  const culminations = marks.map(({ transit, culmination }) =>
-    t(culmination === 'upper' ? 'timeline.transitAt' : 'timeline.lowerCulminationAt', {
-      time: clock(transit.time),
-      altitude: format.deg(transit.alt_deg),
-    }),
-  );
-  if (pass.transits.length === 0) {
-    culminations.unshift(t('timeline.noTransit', { altitude: format.deg(pass.max_alt_deg) }));
-  }
-  const inBeam = marks.flatMap(({ crossing }) => {
-    if (crossing === null) return [];
-    const text = crossingText(crossing, (ms) => clock(new Date(ms).toISOString()), i18n);
-    if (text === null) return [];
-    return [crossing.kind === 'stays' ? text : t('timeline.inBeam', { interval: text })];
+function culminationText({ transit, culmination }: BeamScheduleEntry, clock: (iso: string) => string, i18n: I18n): string {
+  return i18n.t(culmination === 'upper' ? 'timeline.transitAt' : 'timeline.lowerCulminationAt', {
+    time: clock(transit.time),
+    altitude: i18n.format.deg(transit.alt_deg),
   });
+}
+
+/** The time in the beam with the remarks on it: "in the beam 17:30 – 18:09, began before the window". */
+function inBeamText(entry: BeamScheduleEntry, clock: (iso: string) => string, i18n: I18n): string {
+  const interval = crossingText(entry.crossing, clock, i18n) ?? '';
+  const text = entry.crossing.kind === 'stays' ? interval : i18n.t('timeline.inBeam', { interval });
+  return [text, ...beamNotes(entry, i18n)].join(', ');
+}
+
+/** Whether an instant is on the time scale. */
+const isWithin = ({ time }: Transit, fromMs: number, toMs: number): boolean => {
+  const timeMs = Date.parse(time);
+  return timeMs >= fromMs && timeMs <= toMs;
+};
+
+function passDescription(
+  pass: Pass,
+  culminations: readonly BeamScheduleEntry[],
+  clock: (iso: string) => string,
+  i18n: I18n,
+): string {
+  const { t, format } = i18n;
+  const upper = pass.transits.map(({ time, alt_deg }) =>
+    t('timeline.transitAt', { time: clock(time), altitude: format.deg(alt_deg) }),
+  );
+  const lower = culminations
+    .filter(({ culmination, transit }) => culmination === 'lower' && isWithin(transit, Date.parse(pass.start), Date.parse(pass.end)))
+    .map((entry) => culminationText(entry, clock, i18n));
+  const transits =
+    upper.length === 0 ? [t('timeline.noTransit', { altitude: format.deg(pass.max_alt_deg) }), ...lower] : [...upper, ...lower];
+  const inBeam = culminations.filter(({ crossing }) => crossesBeam(crossing)).map((entry) => inBeamText(entry, clock, i18n));
   return t('timeline.description', {
     name: pass.object.name,
     span: passSpanText(pass, clock, i18n),
-    details: [culminations.join(', '), ...inBeam].join('; '),
+    details: [transits.join(', '), ...inBeam].join('; '),
   });
+}
+
+/** What is drawn on the track of one object, with the texts that say the same. */
+interface Track {
+  bars: { pass: Pass; description: string }[];
+  /** The times in the beam; `description` is null where that of the bar covers it. */
+  spans: { entry: BeamScheduleEntry; left: number; width: number; description: string | null }[];
+  /** The culminations inside the window. */
+  ticks: { time: string; left: number; inBeam: boolean }[];
+}
+
+function trackOf(
+  passes: readonly Pass[],
+  culminations: readonly BeamScheduleEntry[],
+  [fromMs, toMs]: readonly [number, number],
+  clock: (iso: string) => string,
+  i18n: I18n,
+): Track {
+  const crossings = culminations.filter(({ crossing }) => crossesBeam(crossing));
+  const spans = crossings.flatMap((entry) => {
+    const span = beamSpan(entry.crossing, fromMs, toMs);
+    if (span === null) return [];
+    const description =
+      entry.pass === null
+        ? i18n.t('timeline.beamOnly', {
+            name: entry.object.name,
+            details: `${culminationText(entry, clock, i18n)}; ${inBeamText(entry, clock, i18n)}`,
+          })
+        : null;
+    return [{ entry, ...span, description }];
+  });
+  const times = new Set(
+    [
+      ...passes.flatMap((pass) => pass.transits),
+      ...culminations
+        .filter(({ culmination, crossing }) => culmination === 'lower' || crossesBeam(crossing))
+        .map(({ transit }) => transit)
+        .filter((transit) => isWithin(transit, fromMs, toMs)),
+    ].map(({ time }) => time),
+  );
+  return {
+    bars: passes.map((pass) => ({
+      pass,
+      description: passDescription(pass, culminations.filter((entry) => entry.pass === pass), clock, i18n),
+    })),
+    spans,
+    ticks: [...times].map((time) => ({
+      time,
+      left: timeToFraction(Date.parse(time), fromMs, toMs),
+      inBeam: crossings.some(({ crossing }) => crossing.kind === 'stays' || isInProgress(crossing, Date.parse(time))),
+    })),
+  };
 }
 
 /** The primary (usually left) mouse button, as a bit of `PointerEvent.buttons`. */
@@ -92,8 +160,8 @@ interface PassTimelineProps {
   /** Current wall-clock time; the "now" line is drawn when it falls inside the window. */
   nowMs: number;
   tz: TimeZoneMode;
-  /** Dish pointing when it is on: the in-beam interval is marked on each bar that crosses it. */
-  beam: Beam | null;
+  /** Dish pointing when it is on: the time in the beam is marked, also where that is below the minimum altitude. */
+  beam: WindowBeam | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
   /** Drawn across all rows, over the time scale: the cursor of the animated time. */
@@ -121,7 +189,14 @@ export function PassTimeline({
   const { t, format } = i18n;
   const fromMs = Date.parse(from);
   const toMs = Date.parse(to);
-  const rows = useMemo(() => buildTimelineRows(passes), [passes]);
+  const rows = useMemo(() => {
+    const culminations = beam?.culminations ?? [];
+    const schedule = buildBeamSchedule(passes, culminations);
+    return buildTimelineRows(passes, culminations).map((row) => ({
+      ...row,
+      culminations: schedule.filter(({ object }) => object.id === row.object.id),
+    }));
+  }, [passes, beam]);
   const [scaleRef, scaleWidth] = useElementWidth(FALLBACK_SCALE_WIDTH);
   const maxTicks = Math.max(MIN_TICKS, Math.floor(scaleWidth / PIXELS_PER_TICK));
   const ticks = useMemo(
@@ -137,6 +212,8 @@ export function PassTimeline({
   const dayTicks = tickStepHours(toMs - fromMs, maxTicks) >= HOURS_PER_DAY;
   const tickLabel = ({ timeMs, dayStart }: AxisTick): string =>
     dayTicks || dayStart ? format.day(timeMs, tz) : format.clockRelative(new Date(timeMs).toISOString(), from, tz);
+
+  const clock = (iso: string): string => format.clockRelative(iso, from, tz);
 
   const nowFraction = timeToFraction(nowMs, fromMs, toMs);
   // The window usually starts "now"; allow a minute of slack so the line does not flicker out.
@@ -190,10 +267,8 @@ export function PassTimeline({
         )}
         {rows.map((row) => {
           const selected = row.object.id === selectedId;
-          const described = row.passes.map((pass) => {
-            const marks = marksOf(pass, beam);
-            return { pass, marks, description: passDescription(pass, marks, from, tz, i18n) };
-          });
+          const track = trackOf(row.passes, row.culminations, [fromMs, toMs], clock, i18n);
+          const descriptions = [...track.bars, ...track.spans].flatMap(({ description }) => description ?? []);
           return (
             <li key={row.object.id} className={`timeline__row${selected ? ' timeline__row--selected' : ''}`}>
               <button
@@ -214,13 +289,12 @@ export function PassTimeline({
                     style={{ left: tick.left }}
                   />
                 ))}
-                {described.map(({ pass, marks, description }) => {
+                {track.bars.map(({ pass, description }) => {
                   const geometry = passGeometry(pass, fromMs, toMs);
                   const classes = [
                     'bar',
                     pass.starts_before_window ? 'bar--open-start' : '',
                     pass.ends_after_window ? 'bar--open-end' : '',
-                    marks.some(({ crossing }) => crossing !== null && crossesBeam(crossing)) ? 'bar--in-beam' : '',
                   ];
                   return (
                     <div
@@ -230,37 +304,32 @@ export function PassTimeline({
                       aria-label={description}
                       title={description}
                       style={{ left: percent(geometry.left), width: percent(geometry.width) }}
-                    >
-                      {marks.map(({ transit, crossing }) => {
-                        const span = crossing && beamSpan(crossing, pass);
-                        return (
-                          span && (
-                            <span
-                              key={transit.time}
-                              className="bar__beam"
-                              data-testid="beam-interval"
-                              style={{ left: percent(span.left), width: percent(span.width) }}
-                            />
-                          )
-                        );
-                      })}
-                      {marks.map(({ transit }) => (
-                        <span
-                          key={transit.time}
-                          className="bar__transit"
-                          data-testid="transit-tick"
-                          style={{ left: percent(transitFraction(transit, pass)) }}
-                        />
-                      ))}
-                    </div>
+                    />
                   );
                 })}
+                {track.spans.map(({ entry, left, width, description }) => (
+                  <span
+                    key={entry.transit.time}
+                    className={beamSpanClass(entry)}
+                    data-testid="beam-interval"
+                    style={{ left: percent(left), width: percent(width) }}
+                    {...(description === null ? {} : { role: 'img', 'aria-label': description, title: description })}
+                  />
+                ))}
+                {track.ticks.map(({ time, left, inBeam }) => (
+                  <span
+                    key={time}
+                    className={`transit-tick${inBeam ? ' transit-tick--in-beam' : ''}`}
+                    data-testid="transit-tick"
+                    style={{ left: percent(left) }}
+                  />
+                ))}
                 {showNow && <span className="timeline__now" data-testid="now-line" style={{ left: nowLeft }} />}
               </div>
               {/* Shown in the detail line under the chart while the row is pointed at or focused
                   (CSS); a visible copy of the bars' accessible names, so hidden from assistive tech. */}
               <p className="timeline__row-detail num" aria-hidden="true">
-                {described.map((d) => d.description).join(' ')}
+                {descriptions.join(' ')}
               </p>
             </li>
           );
@@ -274,7 +343,7 @@ export function PassTimeline({
       <p className="timeline__legend">
         <span className="timeline__legend-item">
           <span className="bar bar--sample" aria-hidden="true">
-            <span className="bar__transit bar__transit--sample" />
+            <span className="transit-tick transit-tick--sample" />
           </span>
           {t('timeline.legendBar')}
         </span>
@@ -285,7 +354,7 @@ export function PassTimeline({
         {beam && (
           <span className="timeline__legend-item">
             <span className="bar bar--sample" aria-hidden="true">
-              <span className="bar__beam bar__beam--sample" />
+              <span className="beam-span beam-span--sample" />
             </span>
             {t('timeline.legendBeam')}
           </span>

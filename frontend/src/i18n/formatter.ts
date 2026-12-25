@@ -4,8 +4,9 @@ import { DEG_PER_HOUR, FULL_TURN_DEG, norm360 } from '../astro/angles';
 import { HOURS_PER_DAY, MINUTES_PER_DAY, SIDEREAL_DAY_MS } from '../astro/time';
 import { sideFromAzimuth } from '../lib/beam';
 import { MINUTES_PER_HOUR, MS_PER_MINUTE } from '../lib/duration';
-import { DASH, datePartsIn, dayKey, formatClock, isNumber, isValidDate, MINUS, pad2, toDate, toSexagesimal } from '../lib/format';
+import { DASH, datePartsIn, dayKey, formatClock, isNumber, isValidDate, pad2, toDate, toSexagesimal } from '../lib/format';
 import type { TimeZoneMode } from '../lib/format';
+import { numberText } from '../lib/numberText';
 import type { ParametersOf } from './messageKeys';
 import type { Translator } from './translate';
 
@@ -92,7 +93,7 @@ export function createFormatter({ locale, t }: Pick<Translator, 'locale' | 't'>)
       numberFormats.set(key, format);
     }
     // Rounded first, and zero added, so that a negative value that rounds to zero has no sign.
-    return format.format(Number(value.toFixed(digits)) + 0).replace('-', MINUS);
+    return numberText(format, Number(value.toFixed(digits)) + 0);
   };
   const fixed = (value: number, digits: number): string => decimal(value, digits, { useGrouping: false });
 

@@ -14,6 +14,8 @@ export type ObjectProblem =
   | { readonly code: 'object_name_no_letter' }
   | { readonly code: 'object_ra_range' }
   | { readonly code: 'object_dec_range' }
+  /** Sun, Moon or planet, for an object with fixed coordinates. */
+  | { readonly code: 'object_kind_moving' }
   | { readonly code: 'object_flux_invalid' }
   | { readonly code: 'object_description_length'; readonly max: number };
 

@@ -5,6 +5,8 @@ import type { LanguageSetting } from './context';
 import { i18nFor } from './i18n';
 import { applyLanguage, detectLanguage, loadLanguageChoice, saveLanguageChoice } from './languages';
 import type { LanguageChoice } from './languages';
+import { SAVED } from '../lib/settingStorage';
+import type { SaveResult } from '../lib/settingStorage';
 
 /** Browsers send this event when the user changes the preferred languages. */
 function subscribeToBrowserLanguages(listener: () => void): () => void {
@@ -23,6 +25,7 @@ interface LanguageProviderProps {
 /** Gives the page its language: the user's choice, kept for the next visit, or the browser's. */
 export function LanguageProvider({ children }: LanguageProviderProps) {
   const [choice, setChoice] = useState<LanguageChoice>(loadLanguageChoice);
+  const [choiceSaved, setChoiceSaved] = useState<SaveResult>(SAVED);
   const fromBrowser = useSyncExternalStore(subscribeToBrowserLanguages, browserLanguage);
   const i18n = i18nFor(choice === 'auto' ? fromBrowser : choice);
 
@@ -36,11 +39,12 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
       i18n,
       choice,
       choose: (next) => {
-        saveLanguageChoice(next);
+        setChoiceSaved(saveLanguageChoice(next));
         setChoice(next);
       },
+      choiceSaved,
     }),
-    [i18n, choice],
+    [i18n, choice, choiceSaved],
   );
   return <LanguageContext value={setting}>{children}</LanguageContext>;
 }

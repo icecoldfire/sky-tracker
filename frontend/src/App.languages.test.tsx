@@ -159,7 +159,7 @@ describe('App in Dutch', () => {
   it('finds an object by its name in either language and tells about it in Dutch', async () => {
     chooseLanguage('nl');
     const { user } = await renderApp();
-    const search = screen.getByRole('searchbox', { name: 'Zoeken op naam of andere naam' });
+    const search = screen.getByRole('searchbox', { name: 'Zoeken op naam of alias' });
     for (const query of ['krabnevel', 'crab nebula']) {
       await user.clear(search);
       await user.type(search, query);
@@ -187,7 +187,7 @@ describe('App in Dutch', () => {
     await user.clear(elevation);
     await user.type(elevation, '95');
     expect(pointing.getByText('De elevatie moet tussen 0° en 90° liggen.')).toBeTruthy();
-    expect(await screen.findByText(/^\d+ van \d+ doorgangen trekken door de bundel$/)).toBeTruthy();
+    expect(await screen.findByText(/^\d+ van \d+ meridiaandoorgangen liggen in de bundel$/)).toBeTruthy();
   });
 
   it('adds an object typed with decimal commas', async () => {
@@ -228,7 +228,7 @@ describe('App in Dutch', () => {
     chooseLanguage('nl');
     localStorage.setItem(POINTING_KEY, JSON.stringify({ enabled: true, elevationDeg: 60, direction: 'south', beamWidthDeg: 5 }));
     const { user, container } = await renderApp();
-    await user.click(screen.getByRole('button', { name: 'Wijzig de locatie' }));
+    await user.click(screen.getByRole('button', { name: 'Locatie wijzigen' }));
     await user.click(screen.getByRole('button', { name: 'Object toevoegen' }));
     await user.click(within(await objectsTable()).getByRole('button', { name: 'Zon' }));
     await screen.findByRole('img', { name: /^Hoogte van Zon/ });

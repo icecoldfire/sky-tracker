@@ -67,6 +67,19 @@ describe('useQuery', () => {
     expect(result.current.error?.problem).toEqual({ code: 'unexpected', detail: 'boom' });
   });
 
+  it('reports an abort error of a run it did not abort itself, instead of loading forever', async () => {
+    const { fetcher, call } = manualFetcher();
+    const { result } = renderHook(() => useQuery('a', 'scope', fetcher));
+    act(() => {
+      call(0).reject(new DOMException('aborted elsewhere', 'AbortError'));
+    });
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(call(0).signal.aborted).toBe(false);
+    expect(result.current.error?.kind).toBe('failed');
+  });
+
   it('aborts the previous run when the key changes and ignores its late answer', async () => {
     const { fetcher, call } = manualFetcher();
     const { result, rerender } = renderHook(({ k }: { k: string }) => useQuery(k, 'scope', fetcher), {

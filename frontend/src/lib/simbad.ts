@@ -1,8 +1,8 @@
-import type { ObjectKind } from '../model/types';
+import type { FixedKind } from '../catalog/objectShape';
 
 // SIMBAD object-type codes (otype) → the app's coarse kinds. Only unambiguous codes are listed;
 // anything else leaves the user's choice untouched.
-const KIND_BY_OTYPE: Readonly<Record<string, ObjectKind>> = {
+const KIND_BY_OTYPE: Readonly<Record<string, FixedKind>> = {
   QSO: 'quasar',
   BLL: 'quasar',
   Bla: 'quasar',
@@ -16,11 +16,10 @@ const KIND_BY_OTYPE: Readonly<Record<string, ObjectKind>> = {
   G: 'galaxy',
   GiG: 'galaxy',
   GiC: 'galaxy',
-  Pl: 'planet',
 };
 
 /** Suggests a kind for a SIMBAD otype, or null when there is no clear mapping. */
-export function kindFromSimbadType(otype: string | null): ObjectKind | null {
+export function kindFromSimbadType(otype: string | null): FixedKind | null {
   if (otype === null) return null;
   return KIND_BY_OTYPE[otype.trim()] ?? null;
 }

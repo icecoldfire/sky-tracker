@@ -5,7 +5,6 @@ import type { SkyObject } from '../model/types';
 import { localizeObject } from './catalogText';
 import { createFormatter } from './formatter';
 import type { Formatter } from './formatter';
-import { LANGUAGES } from './locales';
 import type { Language } from './locales';
 import { problemText } from './problemText';
 import { createTranslator } from './translate';
@@ -31,10 +30,13 @@ function createI18n(language: Language): I18n {
   };
 }
 
-const BY_LANGUAGE = new Map(LANGUAGES.map((language) => [language, createI18n(language)]));
+const made = new Map<Language, I18n>();
 
+/** The one `I18n` of a language, made when it is first asked for. */
 export function i18nFor(language: Language): I18n {
-  const i18n = BY_LANGUAGE.get(language);
-  if (i18n === undefined) throw new Error(`the app does not speak "${language}"`);
+  const known = made.get(language);
+  if (known !== undefined) return known;
+  const i18n = createI18n(language);
+  made.set(language, i18n);
   return i18n;
 }

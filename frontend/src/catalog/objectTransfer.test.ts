@@ -77,11 +77,12 @@ describe('planImport', () => {
         { name: 'Far north', ra_deg: 1, dec_deg: 91 },
         { name: '***', ra_deg: 1, dec_deg: 2 },
         { name: 'Dim', ra_deg: 1, dec_deg: 2, flux_jy_1400: -3 },
+        { name: 'My Moon', ra_deg: 1, dec_deg: 2, kind: 'moon' },
         b,
       ]),
       NONE,
     );
-    expect(plan.accepted).toEqual([{ position: 11, object: b }]);
+    expect(plan.accepted).toEqual([{ position: 12, object: b }]);
     expect(plan.skipped).toEqual([
       { position: 1, name: null, reason: { code: 'entry_not_object' } },
       { position: 2, name: null, reason: { code: 'entry_no_name' } },
@@ -93,6 +94,7 @@ describe('planImport', () => {
       { position: 8, name: 'Far north', reason: { code: 'object_dec_range' } },
       { position: 9, name: '***', reason: { code: 'object_name_no_letter' } },
       { position: 10, name: 'Dim', reason: { code: 'object_flux_invalid' } },
+      { position: 11, name: 'My Moon', reason: { code: 'object_kind_moving' } },
     ]);
   });
 

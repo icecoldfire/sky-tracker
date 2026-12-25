@@ -16,14 +16,14 @@ export function runJob(job: EngineJob): EngineOutcome {
   try {
     switch (job.kind) {
       case 'sky': {
-        const { min_alt: minAlt, time } = job.params;
-        return { kind: 'sky', value: computeSky(job.objects, { ...site, minAlt, time: new Date(time) }) };
+        const { min_alt: minAlt, time, pointing } = job.params;
+        return { kind: 'sky', value: computeSky(job.objects, { ...site, minAlt, pointing, time: new Date(time) }) };
       }
       case 'passes': {
-        const { min_alt: minAlt, from, hours } = job.params;
+        const { min_alt: minAlt, from, hours, pointing } = job.params;
         return {
           kind: 'passes',
-          value: computePasses(job.objects, { ...site, minAlt, from: new Date(from), hours }),
+          value: computePasses(job.objects, { ...site, minAlt, pointing, from: new Date(from), hours }),
         };
       }
       case 'track': {

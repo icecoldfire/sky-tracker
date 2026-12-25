@@ -52,8 +52,8 @@ const OBJECTS: readonly SkyObject[] = [CAS_A, TAU_A, SGR_A, SUN, MOON, JUPITER];
 
 const SITE = { lat: 51.190_437, lon: 4.581_456, elevationM: 9 };
 const NOON = new Date('2026-12-24T12:00:00Z');
-const SKY: SkyQuery = { ...SITE, minAlt: 20, time: NOON };
-const PASSES: PassesQuery = { ...SITE, minAlt: 20, from: NOON, hours: 24 };
+const SKY: SkyQuery = { ...SITE, minAlt: 20, pointing: null, time: NOON };
+const PASSES: PassesQuery = { ...SITE, minAlt: 20, pointing: null, from: NOON, hours: 24 };
 const TRACK: TrackQuery = { ...SITE, from: NOON, hours: 24, stepMin: 10 };
 const POSITIONS: PositionsQuery = { ...SITE, time: NOON };
 
@@ -92,10 +92,10 @@ describe('rounding', () => {
 
 describe('validation', () => {
   it('accepts the limits of every range', () => {
-    const south = computeSky([TAU_A], { lat: -90, lon: -180, elevationM: 0, minAlt: 0, time: NOON });
+    const south = computeSky([TAU_A], { lat: -90, lon: -180, elevationM: 0, minAlt: 0, pointing: null, time: NOON });
     expect(south.site).toEqual({ lat: -90, lon: -180 });
     expect(south.min_alt).toBe(0);
-    const north = computeSky([TAU_A], { lat: 90, lon: 180, elevationM: 0, minAlt: 89, time: NOON });
+    const north = computeSky([TAU_A], { lat: 90, lon: 180, elevationM: 0, minAlt: 89, pointing: null, time: NOON });
     expect(north.site).toEqual({ lat: 90, lon: 180 });
     expect(computePasses([TAU_A], { ...PASSES, hours: 1 }).to).toBe('2026-12-24T13:00:00Z');
     expect(computePasses([TAU_A], { ...PASSES, hours: 168 }).to).toBe('2026-12-31T12:00:00Z');
@@ -128,6 +128,22 @@ describe('validation', () => {
       expect(inputErrorOf(() => computePasses(OBJECTS, { ...PASSES, minAlt }))).toBe(
         'min_alt must be a number between 0 and 89',
       );
+    }
+  });
+
+  it('rejects a pointing out of range, naming the parameter and its limits', () => {
+    const pointing = { elevationDeg: 45, direction: 'south', beamWidthDeg: 5 } as const;
+    for (const elevationDeg of [-0.1, 90.1, Number.NaN]) {
+      const query = { pointing: { ...pointing, elevationDeg } };
+      const message = 'elevation must be a number between 0 and 90';
+      expect(inputErrorOf(() => computeSky(OBJECTS, { ...SKY, ...query }))).toBe(message);
+      expect(inputErrorOf(() => computePasses(OBJECTS, { ...PASSES, ...query }))).toBe(message);
+    }
+    for (const beamWidthDeg of [0, 30.1, Number.NaN]) {
+      const query = { pointing: { ...pointing, beamWidthDeg } };
+      const message = 'beam_width must be a number between 0.1 and 30';
+      expect(inputErrorOf(() => computeSky(OBJECTS, { ...SKY, ...query }))).toBe(message);
+      expect(inputErrorOf(() => computePasses(OBJECTS, { ...PASSES, ...query }))).toBe(message);
     }
   });
 
@@ -296,6 +312,7 @@ describe('computeSky', () => {
       site: { lat: 51.190_437, lon: 4.581_456 },
       min_alt: 20,
       lst_hours: 18.507_42,
+      pointing: null,
       positions: [],
     });
   });
@@ -362,7 +379,45 @@ describe('computePasses', () => {
   });
 
   it('answers for an empty catalogue', () => {
-    expect(computePasses([], PASSES).passes).toEqual([]);
+    expect(computePasses([], PASSES)).toMatchObject({ passes: [], pointing: null, beam_culminations: [] });
+  });
+});
+
+describe('the beam in the results', () => {
+  /** Declination 58.9° culminates 82.3° up in the north at this site. */
+  const pointing = { elevationDeg: 82, direction: 'north', beamWidthDeg: 5 } as const;
+
+  it('is left out when no pointing is given', () => {
+    expect(computeSky(OBJECTS, SKY).positions.map(({ beam }) => beam)).toEqual(OBJECTS.map(() => null));
+    expect(computePasses(OBJECTS, PASSES)).toMatchObject({ pointing: null, beam_culminations: [] });
+  });
+
+  it('is given for the pointing that is repeated', () => {
+    const sky = computeSky([CAS_A], { ...SKY, pointing });
+    expect(sky.pointing).toEqual(pointing);
+    const beam = sky.positions[0]?.beam;
+    expect(beam?.next_transit.kind).toBe('crossing');
+    expect(beam?.culmination).toMatchObject({
+      culmination: 'upper',
+      offset_direction: 'higher',
+      below_min_alt: false,
+      transit: { time: sky.positions[0]?.next_transit },
+    });
+    const window = computePasses([CAS_A], { ...PASSES, pointing });
+    expect(window.pointing).toEqual(pointing);
+    const { object, starts_before_window, ends_after_window, ...culmination } = window.beam_culminations[0] ?? {};
+    expect(object).toEqual(CAS_A);
+    expect([starts_before_window, ends_after_window]).toEqual([false, false]);
+    // The sky and the passes tell the same.
+    expect(culmination).toEqual(beam?.culmination);
+  });
+
+  it('marks a crossing whose culmination is below the minimum altitude', () => {
+    const query = { pointing, minAlt: 85 };
+    expect(computeSky([CAS_A], { ...SKY, ...query }).positions[0]?.beam?.culmination.below_min_alt).toBe(true);
+    const window = computePasses([CAS_A], { ...PASSES, ...query });
+    expect(window.passes).toEqual([]);
+    expect(window.beam_culminations.map(({ below_min_alt }) => below_min_alt)).toEqual([true]);
   });
 });
 

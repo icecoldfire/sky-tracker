@@ -13,8 +13,8 @@ import {
   topocentric,
 } from './coords';
 import { nutationAt } from './nutation';
-import { assertClose, dms, hms } from './testUtil';
-import { centuriesSinceJ2000, jdeFromJd, julianDay } from './time';
+import { assertClose, dms, hms, julianDay } from './testUtil';
+import { centuriesSinceJ2000, jdeFromJd } from './time';
 
 describe('horizontal coordinates', () => {
   it('Meeus 13.b: Venus alt/az', () => {

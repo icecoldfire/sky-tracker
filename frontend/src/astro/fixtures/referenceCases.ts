@@ -2,6 +2,7 @@
 // output expected of it (test support for `regression.test.ts`).
 
 import type { ObjectKind, ObjectSource, SkyObject } from '../../model/types';
+import type { MeridianSide, Pointing } from '../pointing';
 import type { PassesQuery, SkyQuery, TrackQuery } from '../service';
 
 /**
@@ -23,6 +24,7 @@ const OBJECT_KINDS: readonly ObjectKind[] = [
   'galaxy',
   'other',
 ];
+const DIRECTIONS: readonly MeridianSide[] = ['south', 'north'];
 const OBJECT_SOURCES: readonly ObjectSource[] = ['builtin', 'solar_system', 'custom'];
 
 /** One fixture: a query with the output expected for it. */
@@ -88,6 +90,16 @@ function skyObjectOf(value: unknown, what: string): SkyObject {
   };
 }
 
+function pointingOf(value: unknown, what: string): Pointing | null {
+  if (value === null) return null;
+  const pointing = recordOf(value, what);
+  return {
+    elevationDeg: numberOf(pointing.elevationDeg, `${what}.elevationDeg`),
+    direction: oneOf(pointing.direction, DIRECTIONS, `${what}.direction`),
+    beamWidthDeg: numberOf(pointing.beamWidthDeg, `${what}.beamWidthDeg`),
+  };
+}
+
 /** The catalogue the expected outputs were computed from. */
 export function decodeObjects(value: unknown): SkyObject[] {
   if (!Array.isArray(value)) throw new Error('objects.json is not a list');
@@ -111,6 +123,7 @@ export function decodeCase(file: string, value: unknown): ReferenceCase {
         query: {
           ...site,
           minAlt: numberOf(values.min_alt, `${file}: min_alt`),
+          pointing: pointingOf(values.pointing, `${file}: pointing`),
           time: instantOf(values.time, `${file}: time`),
         },
         expected,
@@ -122,6 +135,7 @@ export function decodeCase(file: string, value: unknown): ReferenceCase {
         query: {
           ...site,
           minAlt: numberOf(values.min_alt, `${file}: min_alt`),
+          pointing: pointingOf(values.pointing, `${file}: pointing`),
           from: instantOf(values.from, `${file}: from`),
           hours: numberOf(values.hours, `${file}: hours`),
         },

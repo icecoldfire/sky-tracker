@@ -1,0 +1,7 @@
+/* A remark under the times of a crossing: below the minimum altitude, or cut off by the window. */
+.beam-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  white-space: normal;
+}

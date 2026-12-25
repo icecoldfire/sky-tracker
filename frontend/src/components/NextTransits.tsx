@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import type { Position } from '../model/types';
 import { useI18n } from '../i18n/context';
-import { crossesBeam, positionCrossing } from '../lib/beamSchedule';
-import type { Beam } from '../lib/beamSchedule';
+import { crossesBeam } from '../lib/beamSchedule';
 import { byNextTransit } from '../lib/filter';
 import type { TimeZoneMode } from '../lib/format';
 import './NextTransits.css';
@@ -17,21 +16,24 @@ interface NextTransitsProps {
   minAlt: number;
   tz: TimeZoneMode;
   zoneName: string;
-  /** Dish pointing when it is on: the transits that cross the beam are marked. */
-  beam: Beam | null;
+  /** Whether the dish pointing is on: the transits that cross the beam are marked. */
+  showBeam: boolean;
   onSelect: (id: string) => void;
 }
 
 /** The next meridian passage of each object that clears the minimum altitude, soonest first. */
-export function NextTransits({ positions, timeIso, minAlt, tz, zoneName, beam, onSelect }: NextTransitsProps) {
+export function NextTransits({ positions, timeIso, minAlt, tz, zoneName, showBeam, onSelect }: NextTransitsProps) {
   const { t, rich, format } = useI18n();
   const limit = format.deg(minAlt, 0);
   const upcoming = useMemo(
     () =>
       byNextTransit(positions, minAlt)
         .slice(0, MAX_ENTRIES)
-        .map((position) => ({ position, inBeam: beam !== null && crossesBeam(positionCrossing(position, beam)) })),
-    [positions, minAlt, beam],
+        .map((position) => ({
+          position,
+          inBeam: showBeam && position.beam !== null && crossesBeam(position.beam.next_transit),
+        })),
+    [positions, minAlt, showBeam],
   );
 
   const reference = Date.parse(timeIso);
@@ -86,7 +88,7 @@ export function NextTransits({ positions, timeIso, minAlt, tz, zoneName, beam, o
           </tbody>
         </table>
       )}
-      {beam && upcoming.some((row) => row.inBeam) && (
+      {upcoming.some((row) => row.inBeam) && (
         <p className="next-transits__key">
           {rich('transits.beamKey', {}, { beam: (text) => <span className="in-beam">{text}</span> })}
         </p>

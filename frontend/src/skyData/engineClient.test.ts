@@ -12,8 +12,8 @@ const objects = loadCatalog().objects.slice(0, 3);
 const [first] = objects;
 if (first === undefined) throw new Error('the catalogue is empty');
 
-const skyJob = (time = '2026-12-24T18:00:00Z') => ({ objects, params: { ...SITE, min_alt: 20, time } });
-const passesJob = { objects, params: { ...SITE, min_alt: 20, from: '2026-12-24T18:00:00Z', hours: 12 } };
+const skyJob = (time = '2026-12-24T18:00:00Z') => ({ objects, params: { ...SITE, min_alt: 20, pointing: null, time } });
+const passesJob = { objects, params: { ...SITE, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 12 } };
 const trackJob = {
  
   object: first,

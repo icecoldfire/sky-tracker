@@ -1,10 +1,19 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Pass } from '../model/types';
-import type { Beam } from '../lib/beamSchedule';
+import type { WindowBeam } from '../lib/beamSchedule';
 import type { TimeZoneMode } from '../lib/format';
 import { expectNoAxeViolations, renderUi, setupUser } from '../test/appHarness';
-import { CIRCUMPOLAR_PASS, makePass, makeTransit } from '../test/fixtures';
+import {
+  CIRCUMPOLAR_CULMINATIONS,
+  CIRCUMPOLAR_PASS,
+  CROSSING_IN_PROGRESS,
+  makeCrossing,
+  makePass,
+  makeTransit,
+  makeWindowCulmination,
+  PASS_IN_PROGRESS,
+} from '../test/fixtures';
 import { TransitSchedule } from './TransitSchedule';
 
 const passes: Pass[] = [
@@ -22,7 +31,7 @@ const passes: Pass[] = [
   makePass({ id: 'tau-a', name: 'Taurus A' }, { transits: [] }),
 ];
 
-function renderSchedule(tz: TimeZoneMode, nowIso = '2026-12-24T18:00:00Z', beam: Beam | null = null, showAll = false, listed: readonly Pass[] = passes) {
+function renderSchedule(tz: TimeZoneMode, nowIso = '2026-12-24T18:00:00Z', beam: WindowBeam | null = null, showAll = false, listed: readonly Pass[] = passes) {
   const onShowAllChange = vi.fn<(showAll: boolean) => void>();
   const { container } = renderUi(
     <TransitSchedule
@@ -44,6 +53,14 @@ function renderSchedule(tz: TimeZoneMode, nowIso = '2026-12-24T18:00:00Z', beam:
   return { onShowAllChange, container };
 }
 
+/** Dishes 82° up in the north, with nothing in the window yet. */
+const NORTH: WindowBeam = {
+  pointing: { elevationDeg: 82, direction: 'north', beamWidthDeg: 5 },
+  latDeg: 51.190437,
+  answer: 'current',
+  culminations: [],
+};
+
 /** Data rows only (no header, no day separators), as text. */
 function rows(): string[] {
   return screen
@@ -53,6 +70,12 @@ function rows(): string[] {
 }
 
 describe('TransitSchedule', () => {
+  it('lists a crossing that is in progress when the window opens, its transit as passed', () => {
+    renderSchedule('utc', '2026-12-24T18:00:00Z', { ...NORTH, culminations: [CROSSING_IN_PROGRESS] }, false, [PASS_IN_PROGRESS]);
+    const row = screen.getByRole('button', { name: 'Cassiopeia A' }).closest('tr');
+    expect(row?.textContent).toMatch(/^17:50 passed.*17:30 \u2013 18:09began before the window$/);
+  });
+
   it('words a pass that is open at one end as "until" or "from"', () => {
     const openStart = makePass({ id: 'a', name: 'Open Start' }, { start: '2026-12-24T18:00:00Z', end: '2026-12-24T20:30:00Z', starts_before_window: true, transits: [makeTransit('2026-12-24T19:00:00Z')] });
     const openEnd = makePass({ id: 'b', name: 'Open End' }, { start: '2026-12-25T16:15:00Z', end: '2026-12-25T18:00:00Z', ends_after_window: true, transits: [makeTransit('2026-12-25T17:00:00Z')] });
@@ -119,26 +142,45 @@ describe('TransitSchedule', () => {
   });
 
   describe('with dish pointing on', () => {
-    // 82° above the northern horizon: Cassiopeia A (82.3° north) is 0.3° south of the beam centre.
-    const beam: Beam = { pointing: { elevationDeg: 82, direction: 'north', beamWidthDeg: 5 }, latDeg: 51.190437 };
+    const beam: WindowBeam = {
+      ...NORTH,
+      culminations: [
+        makeWindowCulmination(
+          { id: 'cas-a', name: 'Cassiopeia A' },
+          { transit: makeTransit('2026-12-24T23:30:00Z'), crossing: makeCrossing('2026-12-24T23:10:20Z', '2026-12-24T23:49:40Z') },
+        ),
+        makeWindowCulmination(
+          { id: 'vir-a', name: 'Virgo A' },
+          {
+            transit: makeTransit('2026-12-25T06:00:00Z', { alt_deg: 51.2, az_deg: 180 }),
+            offset_deg: 46.8,
+            offset_direction: 'across_zenith',
+            crossing: { kind: 'miss' },
+          },
+        ),
+        makeWindowCulmination(
+          { id: 'cas-a', name: 'Cassiopeia A' },
+          { transit: makeTransit('2026-12-25T23:26:00Z'), crossing: makeCrossing('2026-12-25T23:06:20Z', '2026-12-25T23:45:40Z') },
+        ),
+      ],
+    };
 
     it('lists only the transits through the beam, counts them, and adds offset and in-beam times', () => {
       renderSchedule('utc', undefined, beam);
-      expect(screen.getByRole('status').textContent).toBe('2 of 3 transits cross the beam');
+      expect(screen.getByRole('status').textContent).toBe('2 of 3 meridian passages are in the beam');
       expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
         'Transit (UTC)',
         'Object',
         'Transit alt',
         'Direction',
-        'Above limit',
+        'Above minimum altitude',
         'Offset',
         'In beam',
       ]);
       const list = rows();
       expect(list).toHaveLength(2);
       expect(list.every((row) => row.includes('Cassiopeia A'))).toBe(true);
-      // Declination 59.5°: the 5° beam takes about 39 minutes to drift across.
-      expect(list[0]).toMatch(/\u22120\.3°23:10 \u2013 23:49$/);
+      expect(list[0]).toMatch(/0\.3° higher23:10 \u2013 23:49$/);
       expect(screen.queryByText('Virgo A')).toBeNull();
     });
 
@@ -147,14 +189,14 @@ describe('TransitSchedule', () => {
       const list = rows();
       expect(list).toHaveLength(3);
       expect(list[1]).toContain('Virgo A');
-      expect(list[1]).toMatch(/\u221246\.8°\u2014misses the beam$/);
-      expect(screen.getByRole('status').textContent).toBe('2 of 3 transits cross the beam');
+      expect(list[1]).toMatch(/46\.8° across the zenith\u2014misses the beam$/);
+      expect(screen.getByRole('status').textContent).toBe('2 of 3 meridian passages are in the beam');
       const beamRows = screen.getAllByRole('row').filter((row) => row.className.includes('schedule__row--beam'));
       expect(beamRows).toHaveLength(2);
     });
 
     it('lists the lower culmination, marked as such, when the dishes point below the pole', () => {
-      const belowPole: Beam = { ...beam, pointing: { elevationDeg: 36, direction: 'north', beamWidthDeg: 5 } };
+      const belowPole: WindowBeam = { ...beam, culminations: CIRCUMPOLAR_CULMINATIONS };
       renderSchedule('utc', undefined, belowPole, true, [CIRCUMPOLAR_PASS]);
       const [lower, upper, ...others] = rows();
       expect(others).toEqual([]);
@@ -163,7 +205,35 @@ describe('TransitSchedule', () => {
       expect(upper).toMatch(/^08:58Polar Source66\.2°N north/);
       expect(upper).toContain('misses the beam');
       expect(upper).not.toContain('lower culmination');
-      expect(screen.getByRole('status').textContent).toBe('1 of 2 transits cross the beam');
+      expect(screen.getByRole('status').textContent).toBe('1 of 2 meridian passages are in the beam');
+    });
+
+    it('lists what is in the beam below the minimum altitude, and says so where the pass would be', () => {
+      const low = makeWindowCulmination({ id: 'low', name: 'Low' }, { below_min_alt: true });
+      renderSchedule('utc', undefined, { ...NORTH, culminations: [low] }, false, []);
+      expect(rows()).toEqual([expect.stringMatching(/N northbelow your minimum altitude0\.3° higher20:40 \u2013 21:19$/)]);
+      expect(screen.getByRole('status').textContent).toBe('1 of 1 meridian passage is in the beam');
+    });
+
+    it('lists a crossing that begins in the window and culminates after it', () => {
+      const late = makeWindowCulmination(
+        { id: 'late', name: 'Late' },
+        {
+          transit: makeTransit('2026-12-26T18:10:00Z'),
+          crossing: makeCrossing('2026-12-26T17:50:00Z', '2026-12-26T18:30:00Z'),
+          ends_after_window: true,
+        },
+      );
+      renderSchedule('utc', undefined, { ...NORTH, culminations: [late] }, false, []);
+      expect(rows()).toEqual([
+        expect.stringMatching(/outside the window0\.3° higher.*17:50 \u2013 .*18:30continues beyond the window$/),
+      ]);
+    });
+
+    it('says that the crossings are being worked out instead of listing none', () => {
+      renderSchedule('utc', undefined, { ...NORTH, answer: 'working' });
+      expect(screen.getByText('Working out what is in the beam…')).toBeTruthy();
+      expect(screen.queryByRole('table')).toBeNull();
     });
 
     it('reports the "Show all transits" toggle', async () => {
@@ -178,16 +248,19 @@ describe('TransitSchedule', () => {
       renderSchedule('utc', undefined, beam);
       expect(
         screen.getByText(
-          'Urania · Thu 24 Dec 2026 18:00 to Sat 26 Dec 2026 18:00 UTC · transits above 20° · dishes at 82.0° north (declination +59.2°), beam 5.0°',
+          'Urania · Thu 24 Dec 2026 18:00 to Sat 26 Dec 2026 18:00 UTC · transits above 20° and everything in the beam · dishes at 82.0° north (declination +59.2°), beam 5.0°',
         ),
       ).toBeTruthy();
     });
 
     it('suggests a way out when nothing crosses the beam, and keeps the toggle', () => {
-      const away: Beam = { ...beam, pointing: { ...beam.pointing, elevationDeg: 30, direction: 'south' } };
+      const away: WindowBeam = {
+        ...beam,
+        culminations: beam.culminations.map((entry) => ({ ...entry, crossing: { kind: 'miss' } })),
+      };
       renderSchedule('utc', undefined, away);
       expect(screen.queryByRole('table')).toBeNull();
-      expect(screen.getByRole('status').textContent).toBe('0 of 3 transits cross the beam');
+      expect(screen.getByRole('status').textContent).toBe('0 of 3 meridian passages are in the beam');
       expect(screen.getByText(/^Nothing crosses the beam in this window\. Try a longer window or a wider beam/)).toBeTruthy();
       expect(screen.getByRole('checkbox', { name: 'Show all transits' })).toBeTruthy();
     });

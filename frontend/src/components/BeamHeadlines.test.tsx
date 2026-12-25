@@ -1,13 +1,28 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Beam } from '../lib/beamSchedule';
-import type { Pass } from '../model/types';
+import type { WindowBeam } from '../lib/beamSchedule';
+import type { Pass, WindowCulmination } from '../model/types';
 import { expectNoAxeViolations, renderUi, setupUser } from '../test/appHarness';
-import { CIRCUMPOLAR_PASS, makePass, makeTransit, TEST_NOW_ISO } from '../test/fixtures';
+import {
+  CIRCUMPOLAR_CULMINATIONS,
+  CIRCUMPOLAR_PASS,
+  CROSSING_IN_PROGRESS,
+  makeCrossing,
+  makePass,
+  makeTransit,
+  makeWindowCulmination,
+  PASS_IN_PROGRESS,
+  TEST_NOW_ISO,
+} from '../test/fixtures';
 import { BeamHeadlines } from './BeamHeadlines';
 
-const LAT = 51.190437;
-const BEAM: Beam = { pointing: { elevationDeg: 60, direction: 'south', beamWidthDeg: 5 }, latDeg: LAT };
+/** A beam at 60° south with the culminations given. */
+const beamWith = (...culminations: WindowCulmination[]): WindowBeam => ({
+  pointing: { elevationDeg: 60, direction: 'south', beamWidthDeg: 5 },
+  latDeg: 51.190437,
+  answer: 'current',
+  culminations,
+});
 
 /** One pass with one transit; `altDeg` on the southern meridian. */
 const pass = (id: string, name: string, time: string, altDeg: number) =>
@@ -20,7 +35,28 @@ const PASSES = [
   pass('late', 'Late In Beam', '2026-12-25T03:00:00Z', 59),
 ];
 
-function renderHeadlines(passes: readonly Pass[], beam: Beam | null, timeIso = TEST_NOW_ISO) {
+/** The culmination of such a pass, in the beam from ten minutes before to ten minutes after it. */
+function culmination(id: string, name: string, time: string, altDeg: number, offset: Partial<WindowCulmination> = {}) {
+  const at = (minutes: number): string => new Date(Date.parse(time) + minutes * 60_000).toISOString();
+  return makeWindowCulmination(
+    { id, name, aliases: [], kind: 'quasar' },
+    {
+      transit: makeTransit(time, { alt_deg: altDeg, az_deg: 180 }),
+      offset_deg: Math.abs(altDeg - 60),
+      offset_direction: altDeg < 60 ? 'lower' : 'higher',
+      crossing: makeCrossing(at(-10), at(10)),
+      ...offset,
+    },
+  );
+}
+
+const BEAM = beamWith(
+  culmination('miss', 'Near Miss', '2026-12-24T19:30:00Z', 50.8, { crossing: { kind: 'miss' } }),
+  culmination('in', 'In Beam', '2026-12-24T21:00:00Z', 61),
+  culmination('late', 'Late In Beam', '2026-12-25T03:00:00Z', 59),
+);
+
+function renderHeadlines(passes: readonly Pass[], beam: WindowBeam | null, timeIso = TEST_NOW_ISO) {
   const onSelect = vi.fn();
   const view = renderUi(
     <BeamHeadlines passes={passes} beam={beam} timeIso={timeIso} windowLabel="24 h" tz="utc" zoneName="UTC" onSelect={onSelect} />,
@@ -46,8 +82,8 @@ describe('BeamHeadlines', () => {
     expect(names()).toEqual(['In Beam', 'Late In Beam']);
     const [first] = screen.getAllByRole('listitem');
     const window = first?.querySelector('.in-beam');
-    expect(window?.textContent).toMatch(/^20:5\d \u2013 21:0\d$/);
-    expect(first?.textContent).toMatch(/Quasar · transit 21:00 UTC at 61\.0°\+1\.0° off centre · \d+m$/);
+    expect(window?.textContent).toBe('20:50 \u2013 21:10');
+    expect(first?.textContent).toMatch(/Quasar · transit 21:00 UTC at 61\.0°off centre: 1\.0° higher · 20m$/);
   });
 
   it('counts from the instant the page shows: what is over by then is left out', () => {
@@ -60,24 +96,63 @@ describe('BeamHeadlines', () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       pass(`s${i}`, `Source ${i}`, `2026-12-24T2${i % 4}:${10 + i}:00Z`, 61),
     );
-    renderHeadlines(many, BEAM);
+    renderHeadlines(
+      many,
+      beamWith(
+        ...many.map(({ object: { id, name }, transits }) => culmination(id, name, transits[0]?.time ?? '', 61)),
+      ),
+    );
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
     expect(screen.getByText(/^and 3 more in the/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'transit schedule' }).getAttribute('href')).toBe('#transit-schedule');
   });
 
   it('names a lower culmination as such when the dishes point below the pole', () => {
-    const belowPole: Beam = { ...BEAM, pointing: { elevationDeg: 36, direction: 'north', beamWidthDeg: 5 } };
-    renderHeadlines([CIRCUMPOLAR_PASS], belowPole);
+    renderHeadlines([CIRCUMPOLAR_PASS], beamWith(...CIRCUMPOLAR_CULMINATIONS));
     const [first, ...others] = items();
     expect(others).toEqual([]);
-    expect(first).toMatch(
-      /^Polar Source20:\d\d \u2013 21:\d\dQuasar · lower culmination 21:00 UTC at 36\.2°[+\u2212]0\.2° off centre · 1h \d\dm$/,
+    expect(first).toBe(
+      'Polar Source20:21 \u2013 21:38Quasar · lower culmination 21:00 UTC at 36.2°off centre: 0.2° higher · 1h 17m',
     );
   });
 
+  it('lists what is still in the beam from a transit before the window', () => {
+    renderHeadlines([PASS_IN_PROGRESS], beamWith(CROSSING_IN_PROGRESS));
+    expect(items()[0]).toMatch(/^Cassiopeia A17:30 \u2013 18:09Supernova remnant · transit 17:50 UTC at 82\.3°/);
+    expect(items()[0]).toMatch(/began before the window$/);
+  });
+
+  it('lists a crossing below the minimum altitude, without a pass, and says that it is', () => {
+    renderHeadlines([], beamWith(culmination('low', 'Low Source', '2026-12-24T21:00:00Z', 61, { below_min_alt: true })));
+    expect(names()).toEqual(['Low Source']);
+    expect(items()[0]).toMatch(/below your minimum altitude$/);
+  });
+
+  it('lists a crossing that the end of the window cuts off, and says so', () => {
+    renderHeadlines([], beamWith(culmination('late', 'Late', '2026-12-25T18:05:00Z', 61, { ends_after_window: true })));
+    expect(items()[0]).toMatch(/continues beyond the window$/);
+  });
+
+  it('names a source that never leaves the beam once, also long after its culmination', () => {
+    const stays = culmination('polar', 'Polar', '2026-12-24T19:00:00Z', 61, { crossing: { kind: 'stays' } });
+    renderHeadlines([], beamWith(stays), '2026-12-25T12:00:00Z');
+    expect(names()).toEqual(['Polar']);
+    expect(items()[0]).toContain('stays in the beam');
+  });
+
+  it.each([
+    ['working', 'Working out what is in the beam…'],
+    ['failed', 'Could not work out what is in the beam'],
+  ] as const)('has its heading but no list as long as the answer is %s', (answer, text) => {
+    renderHeadlines(PASSES, { ...beamWith(), answer });
+    expect(screen.getByRole('heading', { name: 'Through the beam · next 24 h' })).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText(/^Nothing crosses the beam/)).toBeNull();
+  });
+
   it('says what to try when nothing crosses the beam, and when nothing transits at all', () => {
-    const { unmount } = renderHeadlines([pass('miss', 'Near Miss', '2026-12-24T19:30:00Z', 50.8)], BEAM);
+    const { unmount } = renderHeadlines([pass('miss', 'Near Miss', '2026-12-24T19:30:00Z', 50.8)], beamWith());
     expect(screen.getByText(/^Nothing crosses the beam in this window\. Try a wider beam/)).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
     unmount();

@@ -64,11 +64,11 @@ describe('local SkyData: calculations', () => {
     storeCustomObject(CUSTOM_SOURCE);
     const { engine, asked } = silentEngine();
     const { skyData } = setup(localStorage, engine);
-    void skyData.sky({ ...SITE, min_alt: 20, time: TIME }, live());
-    void skyData.passes({ ...SITE, min_alt: 20, from: TIME, hours: 24 }, live());
+    void skyData.sky({ ...SITE, min_alt: 20, pointing: null, time: TIME }, live());
+    void skyData.passes({ ...SITE, min_alt: 20, pointing: null, from: TIME, hours: 24 }, live());
     expect(asked).toMatchObject([
-      { params: { ...SITE, min_alt: 20, time: TIME } },
-      { params: { ...SITE, min_alt: 20, from: TIME, hours: 24 } },
+      { params: { ...SITE, min_alt: 20, pointing: null, time: TIME } },
+      { params: { ...SITE, min_alt: 20, pointing: null, from: TIME, hours: 24 } },
     ]);
     expect(asked.map((job) => (job !== null && typeof job === 'object' && 'objects' in job && Array.isArray(job.objects) ? job.objects.length : 0))).toEqual([
       catalog.objects.length + 1,
@@ -78,10 +78,10 @@ describe('local SkyData: calculations', () => {
 
   it('answers with the sky, the passes and the track of the engine', async () => {
     const { skyData } = setup();
-    const sky = await skyData.sky({ ...SITE, min_alt: 20, time: TIME }, live());
+    const sky = await skyData.sky({ ...SITE, min_alt: 20, pointing: null, time: TIME }, live());
     expect(sky.positions).toHaveLength(catalog.objects.length);
     expect(sky.site).toMatchObject({ lat: SITE.lat, lon: SITE.lon });
-    const passes = await skyData.passes({ ...SITE, min_alt: 20, from: TIME, hours: 12 }, live());
+    const passes = await skyData.passes({ ...SITE, min_alt: 20, pointing: null, from: TIME, hours: 12 }, live());
     expect(passes.to).toBe('2026-12-25T06:00:00Z');
     const track = await skyData.track({ ...SITE, id: 'cas-a', from: TIME, hours: 1, step_min: 30 }, live());
     expect(track.object.id).toBe('cas-a');
@@ -100,7 +100,7 @@ describe('local SkyData: calculations', () => {
   });
 
   it('rejects what the service does not accept with "invalid_input"', async () => {
-    const error = await failure(setup().skyData.sky({ ...SITE, min_alt: 20, time: '2050-06-01T12:00:00Z' }, live()));
+    const error = await failure(setup().skyData.sky({ ...SITE, min_alt: 20, pointing: null, time: '2050-06-01T12:00:00Z' }, live()));
     expect(error).toMatchObject({
       kind: 'invalid_input',
       problem: { code: 'calculation_input', reason: { code: 'year_range' } },
@@ -111,7 +111,7 @@ describe('local SkyData: calculations', () => {
 describe('local SkyData: one instant', () => {
   it('gives the positions of the objects asked for, in their order, in agreement with the sky', async () => {
     const { skyData } = setup();
-    const sky = await skyData.sky({ ...SITE, min_alt: 20, time: TIME }, live());
+    const sky = await skyData.sky({ ...SITE, min_alt: 20, pointing: null, time: TIME }, live());
     const wanted = [sky.positions[5], sky.positions[2]].flatMap((position) => (position ? [position] : []));
     const instant = await skyData.positions(
       wanted.map((position) => position.object),
@@ -202,13 +202,13 @@ describe('local SkyData: custom objects', () => {
   it('deletes a custom object, and only a custom one', async () => {
     const custom = storeCustomObject(CUSTOM_SOURCE);
     const { skyData } = setup();
-    expect(await failure(skyData.deleteObject('cas-a', live()))).toMatchObject({
+    expect(await failure(skyData.deleteObject('cas-a'))).toMatchObject({
       kind: 'builtin',
       problem: { code: 'object_builtin' },
     });
-    expect((await failure(skyData.deleteObject('custom-ghost', live()))).kind).toBe('not_found');
+    expect((await failure(skyData.deleteObject('custom-ghost'))).kind).toBe('not_found');
 
-    await skyData.deleteObject(custom.id, live());
+    await skyData.deleteObject(custom.id);
     expect(localStorage.getItem(CUSTOM_OBJECTS_KEY)).toBe('[]');
   });
 

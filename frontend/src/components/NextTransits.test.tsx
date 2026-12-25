@@ -1,24 +1,26 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Position } from '../model/types';
-import type { Beam } from '../lib/beamSchedule';
+import type { BeamCrossing, Position, PositionBeam } from '../model/types';
 import { expectNoAxeViolations, renderUi, setupUser } from '../test/appHarness';
-import { makePosition, TEST_NOW_ISO } from '../test/fixtures';
+import { makeCrossing, makePosition, makeWindowCulmination, TEST_NOW_ISO } from '../test/fixtures';
 import { NextTransits } from './NextTransits';
 
-const LAT = 51.190437;
-const BEAM: Beam = { pointing: { elevationDeg: 60, direction: 'south', beamWidthDeg: 5 }, latDeg: LAT };
+/** What the sky says of the beam for an object whose next transit does this. */
+const beam = (crossing: BeamCrossing): PositionBeam => ({
+  next_transit: crossing,
+  culmination: makeWindowCulmination({}, { crossing }),
+});
+const MISSES = beam({ kind: 'miss' });
 
-// Declinations south of the zenith; the transit altitude is 90 - latitude + declination.
-const inBeam = makePosition({ id: 'in', name: 'In Beam', aliases: [] }, { dec_deg: 22.19, transit_alt_deg: 61, next_transit: '2026-12-24T21:00:00Z' });
-const nearMiss = makePosition({ id: 'near', name: 'Near Miss', aliases: [] }, { dec_deg: 12, transit_alt_deg: 50.8, next_transit: '2026-12-24T19:30:00Z' });
-const north = makePosition({ id: 'north', name: 'North Side', aliases: [] }, { dec_deg: 81.19, transit_alt_deg: 60, next_transit: '2026-12-24T20:00:00Z' });
-const tooLow = makePosition({ id: 'low', name: 'Too Low', aliases: [] }, { dec_deg: -30, transit_alt_deg: 8.8, next_transit: '2026-12-24T18:30:00Z' });
+const inBeam = makePosition({ id: 'in', name: 'In Beam', aliases: [] }, { transit_alt_deg: 61, next_transit: '2026-12-24T21:00:00Z', beam: beam(makeCrossing('2026-12-24T20:50:00Z', '2026-12-24T21:10:00Z')) });
+const nearMiss = makePosition({ id: 'near', name: 'Near Miss', aliases: [] }, { transit_alt_deg: 50.8, next_transit: '2026-12-24T19:30:00Z', beam: MISSES });
+const north = makePosition({ id: 'north', name: 'North Side', aliases: [] }, { transit_alt_deg: 60, next_transit: '2026-12-24T20:00:00Z', beam: MISSES });
+const tooLow = makePosition({ id: 'low', name: 'Too Low', aliases: [] }, { transit_alt_deg: 8.8, next_transit: '2026-12-24T18:30:00Z' });
 
-function renderNext(positions: Position[], beam: Beam | null = null) {
+function renderNext(positions: Position[], showBeam = false) {
   const onSelect = vi.fn();
   const view = renderUi(
-    <NextTransits positions={positions} timeIso={TEST_NOW_ISO} minAlt={20} tz="utc" zoneName="UTC" beam={beam} onSelect={onSelect} />,
+    <NextTransits positions={positions} timeIso={TEST_NOW_ISO} minAlt={20} tz="utc" zoneName="UTC" showBeam={showBeam} onSelect={onSelect} />,
   );
   return { onSelect, user: setupUser(), ...view };
 }
@@ -55,7 +57,7 @@ describe('NextTransits', () => {
   });
 
   it('with dish pointing on, marks the transits through the beam, in colour and in words', () => {
-    renderNext([inBeam, tooLow, nearMiss, north], BEAM);
+    renderNext([inBeam, tooLow, nearMiss, north], true);
     expect(names()).toEqual(['Near Miss', 'North Side', 'In Beam']);
     const times = screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]);
     expect(times.map((cell) => cell?.textContent)).toEqual(['19:30', '20:00', '21:00 (crosses the beam)']);
@@ -64,7 +66,7 @@ describe('NextTransits', () => {
   });
 
   it('leaves the key out when nothing listed crosses the beam, and without pointing', () => {
-    const { unmount } = renderNext([nearMiss, north], BEAM);
+    const { unmount } = renderNext([nearMiss, north], true);
     expect(screen.queryByText(/crosses the beam/)).toBeNull();
     unmount();
     renderNext([inBeam]);
@@ -72,7 +74,7 @@ describe('NextTransits', () => {
   });
 
   it('selects an object by name and has no accessibility violations', async () => {
-    const { user, onSelect, container } = renderNext([inBeam, nearMiss], BEAM);
+    const { user, onSelect, container } = renderNext([inBeam, nearMiss], true);
     await user.click(screen.getByRole('button', { name: 'In Beam' }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('in');
     await expectNoAxeViolations(container);

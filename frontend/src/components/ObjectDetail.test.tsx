@@ -1,13 +1,27 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { Position, SkyObject } from '../model/types';
-import { renderWithSkyData } from '../test/appHarness';
-import { CUSTOM_SOURCE, installTestData, storeCustomObject } from '../test/localData';
-import { CUSTOM_OBJECTS_KEY } from '../catalog/customObjectStore';
-import { DEFAULT_POINTING } from '../lib/pointingStorage';
+import type { BeamCulmination, Position, SkyObject } from '../model/types';
+import { chooseLanguage, renderWithSkyData } from '../test/appHarness';
+import { installTestData } from '../test/localData';
+import type { Deletion } from '../hooks/useDeletions';
+import type { BeamAnswer } from '../lib/beamSchedule';
+import { SkyDataError } from '../skyData/skyData';
+import { appliedPointing, DEFAULT_POINTING } from '../lib/pointingStorage';
 import type { PointingSettings } from '../lib/pointingStorage';
-import { makeObject, makePosition, TEST_NOW_ISO } from '../test/fixtures';
+import { computePasses, computeSky } from '../astro/service';
+import { formatClock } from '../lib/format';
+import {
+  CIRCUMPOLAR_CULMINATIONS,
+  CROSSING_IN_PROGRESS,
+  makeCrossing,
+  makeObject,
+  makePosition,
+  makeTransit,
+  makeWindowCulmination,
+  TEST_NOW_ISO,
+} from '../test/fixtures';
+import { BeamHeadlines } from './BeamHeadlines';
 import { ObjectDetail } from './ObjectDetail';
 
 const OBSERVER = { lat: 51.190437, lon: 4.581456, elevation_m: 9 };
@@ -19,11 +33,12 @@ function renderDetail(
   pointing: PointingSettings = DEFAULT_POINTING,
   /** Makes the calculations fail from the start, the way a crashed worker does. */
   brokenBy: string | null = null,
+  { beamAnswer = 'current', deletion }: { beamAnswer?: BeamAnswer; deletion?: Deletion } = {},
 ) {
   const data = installTestData();
   data.breakEngine(brokenBy);
   const onClose = vi.fn();
-  const onDeleted = vi.fn();
+  const onDelete = vi.fn();
   const onPointingChange = vi.fn<(next: PointingSettings) => void>();
   renderWithSkyData(
     <ObjectDetail
@@ -35,15 +50,16 @@ function renderDetail(
       minAlt={minAlt}
       tz="utc"
       zoneName="UTC"
-      latDeg={OBSERVER.lat}
+      beamAnswer={beamAnswer}
       pointing={pointing}
       onPointingChange={onPointingChange}
+      deletion={deletion}
+      onDelete={onDelete}
       onClose={onClose}
-      onDeleted={onDeleted}
     />,
     data.skyData,
   );
-  return { jobs: data.jobs, breakEngine: data.breakEngine, onClose, onDeleted, onPointingChange };
+  return { jobs: data.jobs, breakEngine: data.breakEngine, onClose, onDelete, onPointingChange };
 }
 
 const term = (name: string): string | undefined => screen.getByText(name).nextElementSibling?.textContent;
@@ -113,16 +129,19 @@ describe('ObjectDetail', () => {
 
   it('offers delete only for custom objects, behind a confirmation', async () => {
     const user = userEvent.setup();
-    const custom = storeCustomObject(CUSTOM_SOURCE);
-    const { onDeleted } = renderDetail(custom, makePosition(custom));
+    const custom = makeObject({ id: 'custom-garden-source', name: 'Garden Source', source: 'custom' });
+    const { onDelete } = renderDetail(custom, makePosition(custom));
     await user.click(screen.getByRole('button', { name: 'Delete this custom object' }));
     expect(screen.getByText('Delete Garden Source for good?')).toBeTruthy();
-    expect(localStorage.getItem(CUSTOM_OBJECTS_KEY)).toContain('custom-garden-source');
+    expect(onDelete).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
-    await vi.waitFor(() => {
-      expect(onDeleted).toHaveBeenCalledExactlyOnceWith('custom-garden-source');
-    });
-    expect(localStorage.getItem(CUSTOM_OBJECTS_KEY)).toBe('[]');
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it('shows a deletion that is under way, also when the panel is opened anew', () => {
+    const custom = makeObject({ source: 'custom' });
+    renderDetail(custom, makePosition(custom), 20, DEFAULT_POINTING, null, { deletion: { status: 'pending' } });
+    expect(screen.getByRole('button', { name: 'Deleting…' })).toHaveProperty('disabled', true);
   });
 
   it('has no delete control for built-in objects', () => {
@@ -130,14 +149,16 @@ describe('ObjectDetail', () => {
     expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
   });
 
-  it('reports a failed delete and keeps the panel', async () => {
-    const user = userEvent.setup();
-    const custom = makeObject({ id: 'custom-gone', name: 'Gone', source: 'custom' });
-    const { onDeleted } = renderDetail(custom, makePosition(custom));
-    await user.click(screen.getByRole('button', { name: 'Delete this custom object' }));
-    await user.click(screen.getByRole('button', { name: 'Yes, delete' }));
-    expect(await screen.findByText('Could not delete the object')).toBeTruthy();
-    expect(onDeleted).not.toHaveBeenCalled();
+  it('reports a failed delete, with a retry', async () => {
+    const custom = makeObject({ source: 'custom' });
+    const error = new SkyDataError('storage', { code: 'storage_refused', detail: null });
+    const { onDelete } = renderDetail(custom, makePosition(custom), 20, DEFAULT_POINTING, null, {
+      deletion: { status: 'error', error },
+    });
+    const alert = screen.getByText('Could not delete the object').closest('[role="alert"]');
+    if (!(alert instanceof HTMLElement)) throw new Error('no alert');
+    await userEvent.setup().click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(onDelete).toHaveBeenCalledOnce();
   });
 
   it('closes', async () => {
@@ -148,25 +169,56 @@ describe('ObjectDetail', () => {
   });
 
   describe('dish pointing', () => {
-    // Cassiopeia A in the fixture: declination 58.8° (north of the zenith at Broechem), transit at 82.3°.
+    // Cassiopeia A in the fixture transits 82.3° up in the north at 20:00.
     const pointedAt: PointingSettings = { enabled: true, elevationDeg: 82, direction: 'north', beamWidthDeg: 5 };
+    /** The fixture position with what the sky says of its culmination and the beam. */
+    const positionWith = (culmination: BeamCulmination, overrides: Partial<Position> = {}): Position =>
+      makePosition({}, { beam: { next_transit: culmination.crossing, culmination }, ...overrides });
+    const coming = makeWindowCulmination({}, {
+      transit: makeTransit('2026-12-24T20:00:00Z'),
+      crossing: makeCrossing('2026-12-24T19:40:20Z', '2026-12-24T20:19:40Z'),
+    });
 
     it('says the next transit crosses the beam, with offset and in-beam times', () => {
-      const position = makePosition();
+      const position = positionWith(coming);
       renderDetail(position.object, position, 20, pointedAt);
       expect(screen.getByRole('region', { name: 'Dish pointing' })).toBeTruthy();
       expect(term('Next transit')).toBe('crosses the beam');
-      expect(term('Offset from beam centre')).toBe('\u22120.3° south');
+      expect(term('Offset from beam centre')).toBe('0.3° higher');
       expect(term('In beam')).toBe('19:40 \u2013 20:19');
+      expect(screen.queryByText('Dish pointing is off.')).toBeNull();
     });
 
     it('says the next transit misses the beam when the dishes point elsewhere', () => {
-      const position = makePosition();
+      const position = positionWith({ ...coming, offset_deg: 57.7, offset_direction: 'across_zenith', crossing: { kind: 'miss' } });
       renderDetail(position.object, position, 20, { ...pointedAt, elevationDeg: 40, direction: 'south' });
       expect(term('Next transit')).toBe('misses the beam');
-      // 82.3° north is 97.7° along the meridian from the southern horizon; the dishes are at 40°.
-      expect(term('Offset from beam centre')).toBe('+57.7° north');
+      expect(term('Offset from beam centre')).toBe('57.7° across the zenith');
       expect(term('In beam')).toBe('\u2014misses the beam');
+    });
+
+    it.each([
+      ['working', 'Working out what is in the beam…'],
+      ['failed', 'Could not work out what is in the beam'],
+    ] as const)('gives no facts of an earlier pointing while the answer is %s', (beamAnswer, text) => {
+      const position = positionWith(coming);
+      renderDetail(position.object, position, 20, pointedAt, null, { beamAnswer });
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(screen.queryByText('Offset from beam centre')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Point dishes at this source' })).toBeTruthy();
+    });
+
+    it('marks a crossing below the minimum altitude', () => {
+      const position = positionWith({ ...coming, below_min_alt: true });
+      renderDetail(position.object, position, 85, pointedAt);
+      expect(term('Next transit')).toBe('crosses the beam');
+      expect(term('In beam')).toBe('19:40 \u2013 20:19below your minimum altitude');
+    });
+
+    it('says of a source that never leaves the beam that it stays', () => {
+      const position = positionWith({ ...coming, crossing: { kind: 'stays' } });
+      renderDetail(position.object, position, 20, pointedAt);
+      expect(term('Next transit')).toBe('stays in the beam');
     });
 
     it('points the dishes at the source: centres its transit, keeps the beam width, switches pointing on', async () => {
@@ -184,8 +236,15 @@ describe('ObjectDetail', () => {
       });
     });
 
+    it('takes the side of the zenith from the azimuth at the transit, not from the declination now', async () => {
+      const position = makePosition({}, { dec_deg: 51.3, transit_alt_deg: 89.9, transit_az_deg: 180 });
+      const { onPointingChange } = renderDetail(position.object, position);
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Point dishes at this source' }));
+      expect(onPointingChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ elevationDeg: 89.9, direction: 'south' }));
+    });
+
     it('disables the button once the dishes are centred on the transit', () => {
-      const position = makePosition();
+      const position = positionWith({ ...coming, offset_deg: 0 });
       renderDetail(position.object, position, 20, { ...pointedAt, elevationDeg: 82.3 });
       expect(screen.getByRole('button', { name: 'Point dishes at this source' })).toHaveProperty('disabled', true);
       expect(screen.getByText('The dishes are centred on this transit.')).toBeTruthy();
@@ -194,18 +253,18 @@ describe('ObjectDetail', () => {
 
     it('aims in steps of 0.1° and then counts the transit as centred', async () => {
       const user = userEvent.setup();
-      const position = makePosition({}, { dec_deg: 21.98, transit_alt_deg: 60.8342 });
+      const transit = makeTransit('2026-12-24T20:00:00Z', { alt_deg: 60.8342, az_deg: 180 });
+      const position = positionWith(
+        { ...coming, transit, offset_deg: 0.0342 },
+        { transit_alt_deg: 60.8342, transit_az_deg: 180 },
+      );
       const first = renderDetail(position.object, position, 20, DEFAULT_POINTING);
       await user.click(screen.getByRole('button', { name: 'Point dishes at this source' }));
-      expect(first.onPointingChange).toHaveBeenCalledExactlyOnceWith({
-        enabled: true,
-        elevationDeg: 60.8,
-        direction: 'south',
-        beamWidthDeg: 5,
-      });
+      const aimed: PointingSettings = { enabled: true, elevationDeg: 60.8, direction: 'south', beamWidthDeg: 5 };
+      expect(first.onPointingChange).toHaveBeenCalledExactlyOnceWith(aimed);
       cleanup();
 
-      renderDetail(position.object, position, 20, { enabled: true, elevationDeg: 60.8, direction: 'south', beamWidthDeg: 5 });
+      renderDetail(position.object, position, 20, aimed);
       expect(screen.getByRole('button', { name: 'Point dishes at this source' })).toHaveProperty('disabled', true);
       // 0.03° off-centre is below the step, so no direction is given.
       expect(term('Offset from beam centre')).toBe('0.0°');
@@ -213,39 +272,101 @@ describe('ObjectDetail', () => {
 
     describe('below the pole', () => {
       const belowPole: PointingSettings = { enabled: true, elevationDeg: 35, direction: 'north', beamWidthDeg: 5 };
-      const circumpolar = makePosition(
-        { dec_deg: 75 },
-        {
-          dec_deg: 75,
-          visibility: 'always',
-          transit_alt_deg: 66.19,
-          lower_transit_alt_deg: 36.19,
-          next_lower_transit: '2026-12-24T21:00:00Z',
-        },
-      );
+      const [lower] = CIRCUMPOLAR_CULMINATIONS;
+      if (lower === undefined) throw new Error('no lower culmination');
 
-      it('goes by the next lower culmination and points the dishes at that', async () => {
-        const { onPointingChange } = renderDetail(circumpolar.object, circumpolar, 20, belowPole);
+      it('goes by the lower culmination and points the dishes at that', async () => {
+        const position = positionWith(lower);
+        const { onPointingChange } = renderDetail(position.object, position, 20, belowPole);
         expect(term('Next lower culmination')).toBe('crosses the beam');
-        expect(term('In beam')).toMatch(/^20:\d\d \u2013 21:\d\d$/);
+        expect(term('In beam')).toBe('20:21 \u2013 21:38');
         expect(screen.getByText('Sets the dishes to 36.2° north, for the lower culmination; the beam width stays 5.0°.')).toBeTruthy();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Point dishes at this source' }));
         expect(onPointingChange).toHaveBeenCalledExactlyOnceWith({ ...belowPole, elevationDeg: 36.2 });
         cleanup();
-        renderDetail(circumpolar.object, circumpolar, 20, { ...belowPole, elevationDeg: 36.2 });
+        renderDetail(position.object, position, 20, { ...belowPole, elevationDeg: 36.2 });
         expect(screen.getByText('The dishes are centred on this lower culmination.')).toBeTruthy();
       });
 
-      it('goes by the upper transit for a source that is below the horizon at the lower one', () => {
-        const position = makePosition();
-        renderDetail(position.object, position, 20, belowPole);
-        expect(term('Next transit')).toBe('misses the beam');
-        expect(screen.queryByText('Next lower culmination')).toBeNull();
+      it('aims at the upper transit when the lower culmination is just under the horizon', () => {
+        const position = positionWith({ ...lower, transit: makeTransit('2026-12-24T21:00:00Z', { alt_deg: -0.4 }) });
+        renderDetail(position.object, position, 20, { ...belowPole, elevationDeg: 1 });
+        expect(term('Next lower culmination')).toBe('crosses the beam');
+        expect(screen.getByText('Sets the dishes to 82.3° north; the beam width stays 5.0°.')).toBeTruthy();
       });
     });
 
+    it.each([
+      ['en', 'Current transit', 'in the beam now, until 18:09', 'In beam'],
+      ['nl', 'Huidige doorgang', 'nu in de bundel, tot 18:09', 'In de bundel'],
+    ] as const)('shows the crossing in progress, not the one of the next day (%s)', (language, label, status, inBeam) => {
+      chooseLanguage(language);
+      const position = positionWith(CROSSING_IN_PROGRESS, { next_transit: '2026-12-25T17:46:04Z' });
+      renderDetail(position.object, position, 20, pointedAt);
+      expect(term(label)).toBe(status);
+      expect(term(inBeam)).toBe('17:30 \u2013 18:09');
+    });
+
+    it.each([
+      ['en', 'Current lower culmination', 'in the beam now, until 18:09'],
+      ['nl', 'Huidige onderste culminatie', 'nu in de bundel, tot 18:09'],
+    ] as const)('does the same for a lower culmination (%s)', (language, label, status) => {
+      chooseLanguage(language);
+      const position = positionWith({ ...CROSSING_IN_PROGRESS, culmination: 'lower' });
+      renderDetail(position.object, position, 20, pointedAt);
+      expect(term(label)).toBe(status);
+    });
+
+    it.each([
+      ['en', 'In beam'],
+      ['nl', 'In de bundel'],
+    ] as const)('agrees with the headlines for the same instant (%s)', (language, label) => {
+      chooseLanguage(language);
+      const pointing = appliedPointing(pointedAt);
+      if (pointing === null) throw new Error('the pointing is off');
+      const site = { lat: OBSERVER.lat, lon: OBSERVER.lon, elevationM: OBSERVER.elevation_m, minAlt: 20, pointing };
+      const [today] = computeSky([makeObject()], { ...site, time: new Date(TEST_NOW_ISO) }).positions;
+      const fiveMinutesLater = new Date(Date.parse(today?.next_transit ?? '') + 5 * 60_000);
+      const timeIso = fiveMinutesLater.toISOString();
+      const [position] = computeSky([makeObject()], { ...site, time: fiveMinutesLater }).positions;
+      const { passes, beam_culminations } = computePasses([makeObject()], { ...site, from: fiveMinutesLater, hours: 24 });
+      const shared = { timeIso, tz: 'utc', zoneName: 'UTC' } as const;
+      renderWithSkyData(
+        <>
+          <BeamHeadlines
+            {...shared}
+            passes={passes}
+            beam={{ pointing, latDeg: OBSERVER.lat, answer: 'current', culminations: beam_culminations }}
+            windowLabel="24 h"
+            onSelect={vi.fn()}
+          />
+          <ObjectDetail
+            {...shared}
+            object={makeObject()}
+            position={position}
+            observer={OBSERVER}
+            nowMs={Date.parse(TEST_NOW_ISO)}
+            minAlt={20}
+            beamAnswer="current"
+            pointing={pointedAt}
+            onPointingChange={vi.fn()}
+            deletion={undefined}
+            onDelete={vi.fn()}
+            onClose={vi.fn()}
+          />
+        </>,
+        installTestData().skyData,
+      );
+      const [headline] = screen.getAllByRole('listitem');
+      const interval = term(label);
+      expect(headline?.querySelector('.in-beam')?.textContent).toBe(interval);
+      const [entry = '', exit = ''] = interval?.split(' \u2013 ') ?? [];
+      const now = formatClock(timeIso, 'utc');
+      expect(entry < now && now < exit).toBe(true);
+    });
+
     it('offers no pointing at a source that never comes above the horizon', () => {
-      const position = makePosition({ dec_deg: -60 }, { dec_deg: -60, visibility: 'never', transit_alt_deg: -21.2, lower_transit_alt_deg: -81.2 });
+      const position = makePosition({}, { visibility: 'never', transit_alt_deg: -21.2, transit_az_deg: 180, lower_transit_alt_deg: -81.2 });
       renderDetail(position.object, position, 20, pointedAt);
       expect(screen.getByRole('button', { name: 'Point dishes at this source' })).toHaveProperty('disabled', true);
       expect(screen.getByText('This source never rises above the horizon at this location.')).toBeTruthy();

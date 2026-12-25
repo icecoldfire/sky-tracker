@@ -1,6 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { TimeZoneMode } from '../lib/format';
+import { plannedAt } from '../lib/planTime';
+import type { PlannedTime } from '../lib/planTime';
 import { expectNoAxeViolations, renderUi, setupUser } from '../test/appHarness';
 import { TEST_NOW_ISO } from '../test/fixtures';
 import { PlanControls } from './PlanControls';
@@ -8,12 +10,12 @@ import type { TimeMode } from './PlanControls';
 
 function renderPlan(timeMode: TimeMode = 'live', tz: TimeZoneMode = 'local', time = new Date(TEST_NOW_ISO)) {
   const onLive = vi.fn();
-  const onFixedTime = vi.fn<(time: Date) => void>();
+  const onFixedTime = vi.fn<(time: PlannedTime) => void>();
   const onWindowChange = vi.fn<(hours: number) => void>();
   const view = renderUi(
     <PlanControls
       timeMode={timeMode}
-      time={time}
+      time={plannedAt(time, tz)}
       onLive={onLive}
       onFixedTime={onFixedTime}
       windowHours={24}
@@ -22,7 +24,7 @@ function renderPlan(timeMode: TimeMode = 'live', tz: TimeZoneMode = 'local', tim
       zoneName={tz === 'utc' ? 'UTC' : 'CET'}
     />,
   );
-  const chosen = (): string | undefined => onFixedTime.mock.lastCall?.[0].toISOString();
+  const chosen = (): string | undefined => onFixedTime.mock.lastCall?.[0].instant.toISOString();
   return { onLive, onFixedTime, onWindowChange, chosen, user: setupUser(), ...view };
 }
 
@@ -43,7 +45,7 @@ describe('PlanControls', () => {
   it('marks live mode on the Now button and in words', () => {
     renderPlan('live');
     expect(screen.getByRole('button', { name: 'Now' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('time-mode').textContent).toBe('Live: follows the clock, refreshes every minute');
+    expect(screen.getByTestId('time-mode').textContent).toBe('Live: follows the clock, refreshes every 60 s');
   });
 
   it('marks a fixed time and returns to live with Now', async () => {
@@ -88,6 +90,24 @@ describe('PlanControls', () => {
     const { user, chosen } = renderPlan('fixed', 'local', new Date('2027-03-27T20:00:00Z'));
     await user.click(screen.getByRole('button', { name: 'One day later' }));
     expect(chosen()).toBe('2027-03-28T19:00:00.000Z');
+  });
+
+  it('says which one is meant of a local time that comes twice, and how to reach the other', async () => {
+    // 02:30 on the night of 25 October 2026 is 00:30 UTC in summer time and again 01:30 UTC after it.
+    const first = new Date('2026-10-25T00:30:00Z');
+    const note = 'The clock shows this time twice that night, because summer time ends. This is the first; to plan for the second, show times in UTC.';
+    const { container, unmount } = renderPlan('fixed', 'local', first);
+    const field = screen.getByLabelText('Date and time (CET)');
+    expect(field).toHaveProperty('value', '2026-10-25T02:30');
+    expect(screen.getByText(note).id).toBe(field.getAttribute('aria-describedby'));
+    await expectNoAxeViolations(container);
+    unmount();
+
+    for (const [tz, time] of [['utc', first], ['local', new Date('2026-10-25T01:30:00Z')]] as const) {
+      const view = renderPlan('fixed', tz, time);
+      expect(screen.queryByText(note)).toBeNull();
+      view.unmount();
+    }
   });
 
   it('does not step past the years that are covered', async () => {

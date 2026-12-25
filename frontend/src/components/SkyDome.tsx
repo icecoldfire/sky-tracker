@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { Position } from '../model/types';
 import { toRadians } from '../astro/angles';
@@ -173,11 +173,23 @@ interface DomeMarkerProps {
   label: LabelOffset | undefined;
   selected: boolean;
   inBeam: boolean;
+  /** The element that adds to the name of the marker, while the tooltip is there. */
+  describedBy: string | undefined;
   onSelect: (id: string) => void;
-  onActiveChange: (id: string, active: boolean) => void;
+  onHoverChange: (id: string, hovered: boolean) => void;
+  onFocusChange: (id: string, focused: boolean) => void;
 }
 
-function DomeMarker({ marker, label, selected, inBeam, onSelect, onActiveChange }: DomeMarkerProps) {
+function DomeMarker({
+  marker,
+  label,
+  selected,
+  inBeam,
+  describedBy,
+  onSelect,
+  onHoverChange,
+  onFocusChange,
+}: DomeMarkerProps) {
   const { t, format } = useI18n();
   const { position, x, y } = marker;
   const { object } = position;
@@ -216,21 +228,22 @@ function DomeMarker({ marker, label, selected, inBeam, onSelect, onActiveChange 
         altitude: format.deg(position.alt_deg),
         azimuth: format.deg(position.az_deg),
       })}
+      aria-describedby={describedBy}
       onClick={() => {
         onSelect(object.id);
       }}
       onKeyDown={onKeyDown}
       onMouseEnter={() => {
-        onActiveChange(object.id, true);
+        onHoverChange(object.id, true);
       }}
       onMouseLeave={() => {
-        onActiveChange(object.id, false);
+        onHoverChange(object.id, false);
       }}
       onFocus={() => {
-        onActiveChange(object.id, true);
+        onFocusChange(object.id, true);
       }}
       onBlur={() => {
-        onActiveChange(object.id, false);
+        onFocusChange(object.id, false);
       }}
     >
       <circle className="dome__hit" r={HIT_RADIUS} />
@@ -294,10 +307,50 @@ function markersOf(positions: readonly Position[]): Marker[] {
     .map((p) => ({ position: p, ...altAzToXY(p.alt_deg, p.az_deg, RADIUS), label: shortName(p.object) }));
 }
 
+/** The id after `id` has gained or lost the pointer or the focus; another one that has it keeps it. */
+const nextId = (current: string | null, id: string, gained: boolean): string | null =>
+  gained ? id : current === id ? null : current;
+
+/**
+ * Which marker has its tooltip shown: the one under the pointer, or else the one with the focus.
+ * Escape hides the tooltip, until the pointer or the focus comes to a marker again.
+ */
+function useTooltip() {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const activeId = hoveredId ?? focusedId;
+  const shown = activeId !== null;
+
+  useEffect(() => {
+    if (!shown) return;
+    // On the document, because the focus may be anywhere while the pointer is on a marker.
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setHoveredId(null);
+      setFocusedId(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [shown]);
+
+  return {
+    activeId,
+    onHoverChange: (id: string, hovered: boolean) => {
+      setHoveredId((current) => nextId(current, id, hovered));
+    },
+    onFocusChange: (id: string, focused: boolean) => {
+      setFocusedId((current) => nextId(current, id, focused));
+    },
+  };
+}
+
 export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, selectedId, onSelect }: SkyDomeProps) {
   const i18n = useI18n();
   const { t, format } = i18n;
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const transitLineId = useId();
+  const { activeId, onHoverChange, onFocusChange } = useTooltip();
 
   const markers = useMemo(() => markersOf(positions), [positions]);
   const beamOutline = useMemo(() => (beam ? beamShape(beam, t('dome.beam')) : null), [beam, t]);
@@ -340,10 +393,6 @@ export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, sele
     return offsets;
   }, [labelInputs, placed]);
 
-  const onActiveChange = (id: string, isActive: boolean) => {
-    setActiveId((current) => (isActive ? id : current === id ? null : current));
-  };
-
   const active = markers.find((m) => m.position.object.id === activeId);
   const minAltRadius = altToRadius(minAlt, RADIUS);
 
@@ -379,33 +428,45 @@ export function SkyDome({ positions, labelPositions, minAlt, timeIso, beam, sele
             selected={m.position.object.id === selectedId}
             inBeam={beam !== null && isDirectionInBeam(m.position.alt_deg, m.position.az_deg, beam)}
             onSelect={onSelect}
-            onActiveChange={onActiveChange}
+            // The rest of the tooltip is in the name of the marker already.
+            describedBy={m.position.object.id === activeId ? transitLineId : undefined}
+            onHoverChange={onHoverChange}
+            onFocusChange={onFocusChange}
           />
         ))}
       </svg>
 
       {active && (
+        // Reaches up to the marker, so that the pointer can move onto the tooltip without losing it.
         <div
-          className={`dome__tooltip dome__tooltip--${active.y < TOOLTIP_FLIP_Y ? 'below' : 'above'}`}
-          role="status"
+          className={`dome__tooltip-area dome__tooltip-area--${active.y < TOOLTIP_FLIP_Y ? 'below' : 'above'}`}
+          role="presentation"
           style={{ left: toPercent(active.x), top: toPercent(active.y) }}
+          onMouseEnter={() => {
+            onHoverChange(active.position.object.id, true);
+          }}
+          onMouseLeave={() => {
+            onHoverChange(active.position.object.id, false);
+          }}
         >
-          <strong>{active.position.object.name}</strong>
-          <span>{t(`kinds.${active.position.object.kind}`)}</span>
-          <span className="num">
-            {t('dome.place', {
-              altitude: format.deg(active.position.alt_deg),
-              azimuth: format.deg(active.position.az_deg),
-              compass: format.compass(active.position.az_deg),
-            })}
-          </span>
-          <span className="num">
-            {t('dome.transitAt', {
-              transit: format.transitPhrase(active.position.hour_angle_deg, timeIso, active.position.next_transit),
-              altitude: format.deg(active.position.transit_alt_deg),
-            })}
-          </span>
-          {!active.position.is_up && <span>{t('dome.belowLimit')}</span>}
+          <div className="dome__tooltip" role="tooltip">
+            <strong>{active.position.object.name}</strong>
+            <span>{t(`kinds.${active.position.object.kind}`)}</span>
+            <span className="num">
+              {t('dome.place', {
+                altitude: format.deg(active.position.alt_deg),
+                azimuth: format.deg(active.position.az_deg),
+                compass: format.compass(active.position.az_deg),
+              })}
+            </span>
+            <span id={transitLineId} className="num">
+              {t('dome.transitAt', {
+                transit: format.transitPhrase(active.position.hour_angle_deg, timeIso, active.position.next_transit),
+                altitude: format.deg(active.position.transit_alt_deg),
+              })}
+            </span>
+            {!active.position.is_up && <span>{t('dome.belowLimit')}</span>}
+          </div>
         </div>
       )}
 

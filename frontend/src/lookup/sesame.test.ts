@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isAbortError } from '../lib/abort';
 import { LookupError, parseSesame, percentEncode, resolveName, sesameUrl, tidyName } from './sesame';
 
 /** Verbatim response for "Cas A", captured 2026-12-24. */
@@ -270,7 +269,7 @@ describe('resolveName', () => {
     const controller = new AbortController();
     const pending = resolveName('Cas A', controller.signal);
     controller.abort();
-    await expect(pending).rejects.toSatisfy(isAbortError);
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
 
     const aborted = new AbortController();
     aborted.abort();
@@ -279,6 +278,6 @@ describe('resolveName', () => {
         ? Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
         : Promise.resolve(xml(CAS_A)),
     );
-    await expect(resolveName('Cas A', aborted.signal)).rejects.toSatisfy(isAbortError);
+    await expect(resolveName('Cas A', aborted.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

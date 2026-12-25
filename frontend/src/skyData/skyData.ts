@@ -108,8 +108,11 @@ export interface SkyData {
 
   /** Adds a custom object; rejects with `invalid_input`, `duplicate` or `storage`. */
   createObject: (object: NewObject, signal: AbortSignal) => Promise<SkyObject>;
-  /** Deletes a custom object; rejects with `builtin`, `not_found` or `storage`. */
-  deleteObject: (id: string, signal: AbortSignal) => Promise<void>;
+  /**
+   * Deletes a custom object; rejects with `builtin`, `not_found` or `storage`. It cannot be aborted:
+   * the user has confirmed it.
+   */
+  deleteObject: (id: string) => Promise<void>;
   exportObjects: (signal: AbortSignal) => Promise<ObjectExport>;
   /**
    * Adds the valid, not yet existing entries of an export file and reports the rest; existing

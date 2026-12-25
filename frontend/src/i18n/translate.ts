@@ -2,7 +2,7 @@
 
 import { createElement, Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { MINUS } from '../lib/format';
+import { numberText } from '../lib/numberText';
 import type { Language } from './locales';
 import type { ArgumentsOf, MarkedKey, MarkOf, MessageKey, ParametersOf, ParameterValue, PlainKey } from './messageKeys';
 import { messagesOf } from './messages';
@@ -48,7 +48,7 @@ export function createTranslator(language: Language): Translator {
     fill(text, (name) => {
       const value = values.get(name);
       if (value === undefined) throw new Error(`the message "${key}" needs a value for "${name}"`);
-      return typeof value === 'number' ? numbers.format(value).replace('-', MINUS) : value;
+      return typeof value === 'number' ? numberText(numbers, value) : value;
     });
   const valuesOf = (parameters: Readonly<Record<string, ParameterValue>> | undefined) =>
     new Map(Object.entries(parameters ?? {}));

@@ -1,10 +1,10 @@
-// Applies the dish pointing to the computed culminations: which ones cross the beam, and when. The
-// times and altitudes of the lower culminations are computed like those of the upper transits, for
-// the bodies of the solar system as well, whose own motion shifts them from half a sidereal day.
+// The crossings of the beam as the lists show them. The engine works out which culminations matter
+// for the beam and when an object enters and leaves it (`PassesResult.beam_culminations`); here
+// they are joined to the passes above the minimum altitude, picked and counted.
 
-import type { Pass, Position, Transit } from '../model/types';
-import { beamCrossing, isBelowPole, pointingTarget, sideFromAzimuth, sideFromDeclination, sideOfPole } from './beam';
-import type { BeamCrossing, MeridianPoint, Pointing } from './beam';
+import type { BeamCrossing, Pass, WindowCulmination } from '../model/types';
+import { samePointing } from './beam';
+import type { Pointing } from './beam';
 import { compareEntries } from './timeline';
 import type { ScheduleEntry } from './timeline';
 
@@ -14,96 +14,63 @@ export interface Beam {
   latDeg: number;
 }
 
-/** Where on the meridian a transit of a pass culminates, be it an upper or a lower one. */
-export function transitPoint(transit: Transit): MeridianPoint {
-  return { altDeg: transit.alt_deg, side: sideFromAzimuth(transit.az_deg) };
-}
-
 /**
- * Where on the meridian an object's next transit culminates. A position gives the transit
- * altitude but no azimuth; the side follows from the declination of date.
+ * Whether there is an answer for the dishes as they point now: `current`, or it is being worked out,
+ * or that failed.
  */
-export function positionTransitPoint(position: Position, latDeg: number): MeridianPoint {
-  return { altDeg: position.transit_alt_deg, side: sideFromDeclination(position.dec_deg, latDeg) };
+export type BeamAnswer = 'current' | 'working' | 'failed';
+
+/** Judges the latest answer, which was worked out for `answered`, against where the dishes point now. */
+export function beamAnswerFor(now: Pointing | null, answered: Pointing | null | undefined, failed: boolean): BeamAnswer {
+  if (now === null || (answered && samePointing(now, answered))) return 'current';
+  return failed ? 'failed' : 'working';
 }
 
-export function transitCrossing(transit: Transit, beam: Beam): BeamCrossing {
-  return beamCrossing(transitPoint(transit), Date.parse(transit.time), beam.pointing, beam.latDeg);
-}
-
-/** Beam crossing of the object's next transit. */
-export function positionCrossing(position: Position, beam: Beam): BeamCrossing {
-  return beamCrossing(
-    positionTransitPoint(position, beam.latDeg),
-    Date.parse(position.next_transit),
-    beam.pointing,
-    beam.latDeg,
-  );
+/** The beam during a planned window. */
+export interface WindowBeam extends Beam {
+  answer: BeamAnswer;
+  /** The culminations that matter for the beam; none as long as the answer is not current. */
+  culminations: readonly WindowCulmination[];
 }
 
 export const crossesBeam = (crossing: BeamCrossing): boolean => crossing.kind !== 'miss';
 
-/** One culmination of an object, where on the meridian it is, and how it relates to the beam. */
-export interface Culmination {
-  culmination: ScheduleEntry['culmination'];
-  point: MeridianPoint;
-  crossing: BeamCrossing;
+/**
+ * Whether the source is on its way through the beam at `atMs`. Not said of one that never leaves
+ * the beam: it has no crossing that begins or ends.
+ */
+export function isInProgress(crossing: BeamCrossing, atMs: number): boolean {
+  return crossing.kind === 'crossing' && Date.parse(crossing.entry) <= atMs && atMs <= Date.parse(crossing.exit);
 }
 
-/** The object's next upper transit, seen from the beam. */
-export function upperCulmination(position: Position, beam: Beam): Culmination {
-  return {
-    culmination: 'upper',
-    point: positionTransitPoint(position, beam.latDeg),
-    crossing: positionCrossing(position, beam),
-  };
-}
+/** A culmination that matters for the beam, with the pass it belongs to. */
+export type BeamScheduleEntry = ScheduleEntry & WindowCulmination;
 
 /**
- * The object's next upper transit or its next lower culmination, whichever is nearer to where the
- * dishes point. A lower culmination below the horizon does not count.
+ * The pass a culmination belongs to. One outside the window belongs to the pass that the window
+ * cuts off on that side. A culmination below the minimum altitude belongs to none.
  */
-export function nearestCulmination(position: Position, beam: Beam): Culmination {
-  const upper = upperCulmination(position, beam);
-  if (position.lower_transit_alt_deg <= 0) return upper;
-  const point: MeridianPoint = { altDeg: position.lower_transit_alt_deg, side: sideOfPole(beam.latDeg) };
-  const crossing = beamCrossing(point, Date.parse(position.next_lower_transit), beam.pointing, beam.latDeg);
-  return Math.abs(crossing.offsetDeg) < Math.abs(upper.crossing.offsetDeg)
-    ? { culmination: 'lower', point, crossing }
-    : upper;
+function passOf({ object, transit, below_min_alt }: WindowCulmination, passes: readonly Pass[]): Pass | null {
+  if (below_min_alt) return null;
+  const atMs = Date.parse(transit.time);
+  const holds = (pass: Pass): boolean =>
+    pass.object.id === object.id &&
+    (atMs >= Date.parse(pass.start) || pass.starts_before_window) &&
+    (atMs <= Date.parse(pass.end) || pass.ends_after_window);
+  return passes.find(holds) ?? null;
 }
 
-export interface BeamScheduleEntry extends ScheduleEntry {
-  crossing: BeamCrossing;
+/** The culminations that matter for the beam, each with its pass, by time. */
+export function buildBeamSchedule(
+  passes: readonly Pass[],
+  culminations: readonly WindowCulmination[],
+): BeamScheduleEntry[] {
+  return culminations.map((entry) => ({ ...entry, pass: passOf(entry, passes) })).sort(compareEntries);
 }
 
-/**
- * The culminations of a pass that matter for the beam, each with its crossing: every upper
- * transit, and the lower culminations when the dishes point below the pole or the beam reaches
- * that far. A source that never leaves the beam is not listed a second time for its lower
- * culmination.
- */
-export function passCulminations(pass: Pass, beam: Beam): BeamScheduleEntry[] {
-  const entriesOf = (transits: readonly Transit[], culmination: ScheduleEntry['culmination']): BeamScheduleEntry[] =>
-    transits.map((transit) => ({
-      object: pass.object,
-      transit,
-      culmination,
-      pass,
-      crossing: transitCrossing(transit, beam),
-    }));
-  const upper = entriesOf(pass.transits, 'upper');
-  if (upper.some(({ crossing }) => crossing.kind === 'stays')) return upper;
-  const lower = entriesOf(pass.lower_transits, 'lower');
-  return [
-    ...upper,
-    ...(isBelowPole(pointingTarget(beam.pointing), beam.latDeg) ? lower : lower.filter(({ crossing }) => crossesBeam(crossing))),
-  ];
-}
-
-/** The culminations of all passes that matter for the beam (see `passCulminations`), by time. */
-export function buildBeamSchedule(passes: readonly Pass[], beam: Beam): BeamScheduleEntry[] {
-  return passes.flatMap((pass) => passCulminations(pass, beam)).sort(compareEntries);
+/** How many objects are in the beam at some moment of the window; one that crosses twice counts once. */
+export function countInBeam(culminations: readonly WindowCulmination[]): number {
+  return new Set(culminations.filter(({ crossing }) => crossesBeam(crossing)).map(({ object }) => object.id)).size;
 }
 
 /**
@@ -112,7 +79,8 @@ export function buildBeamSchedule(passes: readonly Pass[], beam: Beam): BeamSche
  */
 export function upcomingInBeam(entries: readonly BeamScheduleEntry[], afterMs: number): BeamScheduleEntry[] {
   return entries.filter(
-    ({ crossing }) => crossing.kind === 'stays' || (crossing.kind === 'crossing' && crossing.exitMs >= afterMs),
+    ({ crossing }) =>
+      crossing.kind === 'stays' || (crossing.kind === 'crossing' && Date.parse(crossing.exit) >= afterMs),
   );
 }
 

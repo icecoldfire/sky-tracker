@@ -14,7 +14,7 @@ if (casA === undefined) throw new Error('the catalogue is empty');
 const skyJob = (time: string): EngineJob => ({
   kind: 'sky',
   objects,
-  params: { ...SITE, min_alt: 20, time },
+  params: { ...SITE, min_alt: 20, pointing: null, time },
 });
 
 describe('runJob', () => {
@@ -22,7 +22,7 @@ describe('runJob', () => {
     const outcome = runJob(skyJob('2026-12-24T18:00:00Z'));
     expect(outcome).toEqual({
       kind: 'sky',
-      value: service.computeSky(objects, { ...OBSERVER, minAlt: 20, time: new Date('2026-12-24T18:00:00Z') }),
+      value: service.computeSky(objects, { ...OBSERVER, minAlt: 20, pointing: null, time: new Date('2026-12-24T18:00:00Z') }),
     });
     expect(outcome.kind === 'sky' && outcome.value.positions).toHaveLength(objects.length);
   });
@@ -30,7 +30,7 @@ describe('runJob', () => {
   it('places the observer at the height of the job', () => {
     const moon = objects.filter((object) => object.id === 'moon');
     const at = (elevation_m: number) => {
-      const outcome = runJob({ kind: 'sky', objects: moon, params: { ...SITE, elevation_m, min_alt: 20, time: '2026-12-24T18:00:00Z' } });
+      const outcome = runJob({ kind: 'sky', objects: moon, params: { ...SITE, elevation_m, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' } });
       return outcome.kind === 'sky' ? outcome.value.positions[0]?.alt_deg : undefined;
     };
     // The Moon is near enough for a mountain to matter.
@@ -42,7 +42,7 @@ describe('runJob', () => {
     const outcome = runJob({
       kind: 'passes',
       objects: [casA],
-      params: { ...SITE, min_alt: 20, from: '2026-12-24T18:00:00Z', hours: 24 },
+      params: { ...SITE, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 24 },
     });
     expect(outcome).toMatchObject({
       kind: 'passes',
@@ -52,6 +52,22 @@ describe('runJob', () => {
     expect(outcome.kind === 'passes' && outcome.value.passes).toMatchObject([
       { object: { id: 'cas-a' }, starts_before_window: true, ends_after_window: true },
     ]);
+  });
+
+  it('hands the pointing of the dishes on', () => {
+    const pointing = { elevationDeg: 82, direction: 'north', beamWidthDeg: 5 } as const;
+    const sky = runJob({
+      kind: 'sky',
+      objects: [casA],
+      params: { ...SITE, min_alt: 20, pointing, time: '2026-12-24T18:00:00Z' },
+    });
+    expect(sky).toMatchObject({ value: { pointing, positions: [{ beam: { next_transit: { kind: 'crossing' } } }] } });
+    const passes = runJob({
+      kind: 'passes',
+      objects: [casA],
+      params: { ...SITE, min_alt: 20, pointing, from: '2026-12-24T18:00:00Z', hours: 24 },
+    });
+    expect(passes).toMatchObject({ value: { pointing, beam_culminations: [{ crossing: { kind: 'crossing' } }] } });
   });
 
   it('works out the track of one object', () => {

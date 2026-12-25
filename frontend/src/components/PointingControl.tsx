@@ -1,6 +1,11 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../i18n/context';
-import { beamWidthForDish, H_LINE_WAVELENGTH_M, pointedDeclination } from '../lib/beam';
+import {
+  beamWidthForDish,
+  H_LINE_WAVELENGTH_M,
+  HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER,
+  pointedDeclination,
+} from '../lib/beam';
 import type { MeridianSide } from '../lib/beam';
 import {
   BEAM_WIDTH_MAX_DEG,
@@ -18,25 +23,34 @@ import './PointingControl.css';
 const ELEVATION_SLIDER_STEP = 0.5;
 /** Dish diameter, in metres, used for the worked example in the beam-width hint. */
 const EXAMPLE_DISH_M = 3;
+const CM_PER_M = 100;
 const SIDES: readonly MeridianSide[] = ['south', 'north'];
 
 interface DegreeFieldProps {
   id: string;
   label: string;
-  /** The value in use; shown whenever the user is not in the middle of typing. */
+  /** The value in use; shown whenever the user is not in the middle of typing for it. */
   value: number;
   parse: (text: string) => ParseResult;
   onValue: (value: number) => void;
 }
 
+/** Text as the user typed it, with the value that was in use once it was typed. */
+interface Draft {
+  text: string;
+  value: number;
+}
+
 /**
  * A number of degrees typed as text. Valid input is applied at once; invalid input is left as
- * typed and explained, and the last valid value stays in use.
+ * typed and explained, and the last valid value stays in use. The text belongs to that value: when
+ * the value is changed elsewhere (the slider, "Point dishes at this source") the text goes.
  */
 function DegreeField({ id, label, value, parse, onValue }: DegreeFieldProps) {
   const { format, problem } = useI18n();
-  const [draft, setDraft] = useState<string | null>(null);
-  const result = draft === null ? null : parse(draft);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  if (draft !== null && draft.value !== value) setDraft(null);
+  const result = draft === null ? null : parse(draft.text);
   const error = result !== null && !result.ok ? result.error : null;
 
   return (
@@ -47,13 +61,13 @@ function DegreeField({ id, label, value, parse, onValue }: DegreeFieldProps) {
           id={id}
           type="text"
           inputMode="decimal"
-          value={draft ?? format.fixed(value, POINTING_DIGITS)}
+          value={draft?.text ?? format.fixed(value, POINTING_DIGITS)}
           aria-invalid={error !== null}
           aria-describedby={error === null ? undefined : `${id}-error`}
           onChange={(e) => {
             const text = e.target.value;
-            setDraft(text);
             const parsed = parse(text);
+            setDraft({ text, value: parsed.ok ? parsed.value : value });
             if (parsed.ok) onValue(parsed.value);
           }}
           onBlur={() => {
@@ -165,6 +179,8 @@ export function PointingControl({ settings, onChange, latDeg }: PointingControlP
               step: 10 ** -POINTING_DIGITS,
               minWidth: BEAM_WIDTH_MIN_DEG,
               maxWidth: BEAM_WIDTH_MAX_DEG,
+              wavelengthCm: Math.round(H_LINE_WAVELENGTH_M * CM_PER_M),
+              factor: HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER,
               wavelength: H_LINE_WAVELENGTH_M,
               diameter: EXAMPLE_DISH_M,
               exampleWidth: format.deg(beamWidthForDish(EXAMPLE_DISH_M), POINTING_DIGITS),

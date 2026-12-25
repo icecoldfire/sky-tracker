@@ -22,11 +22,13 @@ function renderTopBar(site: SiteOverride = STATION, overridden = false, tz: Time
       clock={testClock}
       site={site}
       siteOverridden={overridden}
+      siteStored
       onSiteSave={onSiteSave}
       onSiteReset={onSiteReset}
       tz={tz}
       localZoneName="CET"
       onTzChange={onTzChange}
+      onThemeSave={vi.fn()}
     />,
     fakeSkyData({ siderealHoursAt }),
   );
@@ -102,10 +104,13 @@ describe('TopBar', () => {
       await user.type(field, text);
     };
     const save = () => user.click(form.getByRole('button', { name: 'Save location' }));
-    for (const height of ['9001', '-501', 'high', '1.000,5']) {
-      await type(/^Height/, height);
+    const height = form.getByRole('textbox', { name: /^Height/ });
+    const range = 'Height above sea level must be between \u2212500 and 9,000 metres.';
+    const notNumber = 'Height above sea level must be a number of metres.';
+    for (const [text, message] of [['9001', range], ['-501', range], ['high', notNumber], ['1.000,5', notNumber]] as const) {
+      await type(/^Height/, text);
       await save();
-      expect(form.getByRole('alert').textContent).toBe('Height above sea level must be between \u2212500 and 9,000 metres.');
+      expect(form.getByText(message).id).toBe(height.getAttribute('aria-describedby'));
     }
     expect(onSiteSave).not.toHaveBeenCalled();
     await type(/^Height/, '62,5');
@@ -117,10 +122,24 @@ describe('TopBar', () => {
   it('starts the fields with the decimal mark of the language', async () => {
     chooseLanguage('nl');
     const { user, onSiteSave } = renderTopBar(GARDEN, true);
-    await user.click(screen.getByRole('button', { name: 'Wijzig de locatie' }));
+    await user.click(screen.getByRole('button', { name: 'Locatie wijzigen' }));
     expect(screen.getByRole('textbox', { name: /^Breedte/ })).toHaveProperty('value', '50,8500');
     await user.click(screen.getByRole('button', { name: 'Locatie bewaren' }));
     expect(onSiteSave).toHaveBeenCalledExactlyOnceWith(GARDEN);
+  });
+
+  it('moves the focus into the editor when it opens and back to "Change" however it closes', async () => {
+    const { user } = renderTopBar(GARDEN, true);
+    const change = station().getByRole('button', { name: 'Change location' });
+    for (const way of ['Save location', 'Reset to the station', 'Cancel']) {
+      change.focus();
+      await user.keyboard('{Enter}');
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Location name' }));
+      screen.getByRole('button', { name: way }).focus();
+      await user.keyboard('{Enter}');
+      expect(screen.queryByRole('form', { name: 'Observing location' })).toBeNull();
+      expect(document.activeElement).toBe(change);
+    }
   });
 
   it('resets a location of the user to the station', async () => {

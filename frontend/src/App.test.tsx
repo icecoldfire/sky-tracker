@@ -31,8 +31,8 @@ describe('App: loaded', () => {
     expect(timelineNames().length).toBeGreaterThan(5);
 
     // One calculation each, for the station and the frozen time; nothing is fetched.
-    expect(jobParams(jobs(), 'sky')).toEqual([{ ...STATION, min_alt: 20, time: '2026-12-24T18:00:00Z' }]);
-    expect(jobParams(jobs(), 'passes')).toEqual([{ ...STATION, min_alt: 20, from: '2026-12-24T18:00:00Z', hours: 24 }]);
+    expect(jobParams(jobs(), 'sky')).toEqual([{ ...STATION, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' }]);
+    expect(jobParams(jobs(), 'passes')).toEqual([{ ...STATION, min_alt: 20, pointing: null, from: '2026-12-24T18:00:00Z', hours: 24 }]);
     expect(fetched()).toEqual([]);
   });
 

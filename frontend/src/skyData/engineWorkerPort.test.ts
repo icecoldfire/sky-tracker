@@ -41,7 +41,7 @@ function open() {
 
 const TASK: EngineTask = {
   id: 4,
-  job: { kind: 'sky', objects: [], params: { lat: 51, lon: 4, elevation_m: 9, min_alt: 20, time: '2026-12-24T18:00:00Z' } },
+  job: { kind: 'sky', objects: [], params: { lat: 51, lon: 4, elevation_m: 9, min_alt: 20, pointing: null, time: '2026-12-24T18:00:00Z' } },
 };
 
 describe('openEngineWorker', () => {

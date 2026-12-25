@@ -3,6 +3,7 @@
 // element; without that attribute the page follows the system, also when it changes.
 
 import { readSetting, writeSetting } from './settingStorage';
+import type { SaveResult } from './settingStorage';
 
 export const THEME_CHOICES = ['system', 'light', 'dark'] as const;
 
@@ -20,8 +21,8 @@ export function loadThemeChoice(): ThemeChoice {
   return parseThemeChoice(readSetting(THEME_STORAGE_KEY));
 }
 
-export function saveThemeChoice(choice: ThemeChoice): void {
-  writeSetting(THEME_STORAGE_KEY, choice === DEFAULT_THEME ? null : choice);
+export function saveThemeChoice(choice: ThemeChoice): SaveResult {
+  return writeSetting(THEME_STORAGE_KEY, choice === DEFAULT_THEME ? null : choice);
 }
 
 /** Puts the choice on the root element of the page, where the stylesheet reads it. */
