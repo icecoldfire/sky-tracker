@@ -1,0 +1,98 @@
+/* The bar under the sky dome: between two rules, like every other division of the page. */
+.playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-top: var(--rule-width) solid var(--rule);
+  border-bottom: var(--rule-width) solid var(--rule);
+}
+
+.playback__buttons {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.playback__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-large);
+  height: var(--control-height-large);
+  padding: 0;
+  background: none;
+  border: var(--rule-width) solid var(--edge);
+  cursor: pointer;
+}
+
+.playback__button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.playback__button:disabled {
+  color: var(--muted);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.playback__button path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.playback__button--play {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+}
+
+.playback__button--play path {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* The read-out and the scrubber take a row of their own, under the buttons and the speed. */
+.playback__time {
+  order: 1;
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.playback__readout {
+  font-size: var(--fs-sm);
+}
+
+/* The animated time is what the dome shows and the beam sees: the one coloured read-out. */
+.playback__when {
+  color: var(--beam);
+  font-weight: var(--weight-strong);
+}
+
+.playback__rest {
+  color: var(--muted);
+}
+
+.playback__scrubber {
+  accent-color: var(--beam);
+}
+
+.playback__speed {
+  margin-left: auto;
+}
+
+.playback__speed .segmented__option span {
+  min-height: calc(var(--control-height-large) - 2 * var(--rule-width));
+  padding: 0 var(--sp-2);
+}
+
+.playback__note {
+  order: 2;
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}

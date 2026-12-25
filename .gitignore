@@ -1,0 +1,13 @@
+# Dependencies and build output live under frontend/ (see frontend/.gitignore).
+node_modules/
+dist/
+
+# Local tooling
+.claude/
+.vscode/
+.idea/
+*.local
+.env
+.env.*
+.DS_Store
+Thumbs.db

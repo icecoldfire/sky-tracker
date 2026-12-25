@@ -1,0 +1,74 @@
+.headlines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.headlines > .label {
+  margin-bottom: var(--sp-3);
+}
+
+/* One entry: name and time on the first line, the particulars underneath. */
+.headlines__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-4);
+  align-items: baseline;
+  padding: var(--sp-3) 0;
+  border-top: var(--rule-width) solid var(--rule);
+}
+
+.headlines__name {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.headlines__name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.headlines__time {
+  font-size: var(--fs-lg);
+  font-weight: var(--weight-medium);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.headlines__meta {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.headlines__meta--end {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.headlines__more {
+  padding-top: var(--sp-2);
+  border-top: var(--rule-width) solid var(--rule);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The particulars of a crossing are too long to share a line. */
+.headlines__meta--line {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 26rem) {
+  .headlines__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .headlines__time,
+  .headlines__meta--end {
+    text-align: left;
+  }
+}

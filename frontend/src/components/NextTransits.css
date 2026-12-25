@@ -1,0 +1,31 @@
+.next-transits {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.next-transits__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+.next-transits__table td,
+.next-transits__table thead th {
+  white-space: nowrap;
+}
+
+.next-transits__in {
+  color: var(--muted);
+}
+
+.next-transits__key {
+  padding-top: var(--sp-2);
+  border-top: var(--rule-width) solid var(--rule);
+  color: var(--muted);
+  font-size: var(--fs-label);
+}

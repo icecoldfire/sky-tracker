@@ -1,0 +1,100 @@
+/* Design tokens: the only place colours, type sizes and spacing steps are defined.
+
+   Every colour is written once as light-dark(light, dark). Which of the two applies follows the
+   colour scheme of the root element: the system's by default, or the one chosen with the theme
+   switch, which sets data-theme on the root (see lib/theme.ts). */
+:root {
+  color-scheme: light dark;
+
+  /* The page is one surface. "Well" sets the sky dome apart, "field" is where the user types. */
+  --ground: light-dark(#ffffff, #0b0f14);
+  --well: light-dark(#f4f6f8, #0f151d);
+  --field: light-dark(#ffffff, #121922);
+  /* Rules divide the surface; "edge" outlines controls and must reach 3:1 against it. */
+  --rule: light-dark(#dde3ea, #222c38);
+  --rule-faint: light-dark(#eaeef2, #1a222c);
+  --edge: light-dark(#828d9b, #55687f);
+  --ink: light-dark(#10161d, #e8eef4);
+  --muted: light-dark(#55616e, #94a3b3);
+  /* Amber belongs to the dish beam and to what is in it: --beam for text and lines,
+     --beam-fill for filled marks (with --on-beam for text on them, --beam-edge for their outline). */
+  --beam: light-dark(#8f5200, #f2b544);
+  --beam-fill: light-dark(#f2b544, #f2b544);
+  --beam-edge: light-dark(#10161d, #f2b544);
+  --on-beam: light-dark(#0b0f14, #0b0f14);
+  /* Bars of the pass timeline. */
+  --bar: light-dark(#7f8fa1, #51657c);
+
+  /* Type */
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --fs-label: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.875rem;
+  --fs-lg: 1.0625rem;
+  --fs-xl: 1.375rem;
+  --fs-readout: 1.25rem;
+  --lh-tight: 1.25;
+  --lh-body: 1.45;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --tracking-label: 0.14em;
+  --tracking-wordmark: 0.18em;
+
+  /* Spacing scale */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.25rem;
+  --sp-6: 1.75rem;
+  --sp-7: 2rem;
+
+  --rule-width: 1px;
+  --emphasis-width: 2px;
+  /* The line that marks "this one": the selected row, the pressed button. */
+  --mark-width: 3px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --control-height: 2.25rem;
+  --control-height-large: 2.75rem;
+  --control-height-small: 1.75rem;
+
+  /* Layout */
+  --page-gutter: 2rem;
+  --side-column: 21rem;
+  --beam-column: 26rem;
+  --detail-width: 26rem;
+  --dome-max: 38.75rem;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --page-gutter: 1rem;
+  }
+}
+
+/* Paper: black on white whatever the theme. Must stay the last block. */
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+    --ink: #000000;
+    --muted: #000000;
+    --rule: #999999;
+    --rule-faint: #cccccc;
+    --edge: #000000;
+    --beam: #000000;
+    --beam-edge: #000000;
+    --well: #ffffff;
+  }
+}

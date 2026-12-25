@@ -1,0 +1,62 @@
+.topbar {
+  border-bottom: var(--rule-width) solid var(--rule);
+}
+
+.topbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-3) var(--sp-7);
+  padding: var(--sp-4) var(--page-gutter);
+}
+
+.topbar__wordmark {
+  font-size: 0.9375rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-wordmark);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.topbar__station {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  /* Gives way first, so that the clocks stay on the bar's first line as long as they fit. */
+  flex: 1 1 20rem;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.topbar__site-name {
+  color: var(--ink);
+}
+
+.topbar__change {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.topbar__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-6);
+  margin-left: auto;
+}
+
+.topbar__tools .segmented__option span {
+  min-height: calc(var(--control-height-small) + var(--sp-1));
+  padding: 0 var(--sp-2);
+}
+
+.topbar__site-editor {
+  max-width: 34rem;
+  padding: var(--sp-4) var(--page-gutter) var(--sp-5);
+}

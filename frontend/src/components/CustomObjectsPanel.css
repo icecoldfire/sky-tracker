@@ -1,0 +1,35 @@
+.objects-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0;
+  border-top: var(--rule-width) solid var(--rule);
+  border-bottom: var(--rule-width) solid var(--rule);
+  font-size: var(--fs-sm);
+}
+
+.objects-transfer__count {
+  color: var(--muted);
+}
+
+.objects-transfer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+
+.objects-transfer__actions input[type='file'] {
+  max-width: 100%;
+  height: auto;
+  padding: var(--sp-1);
+}
+
+.objects-transfer__result:empty {
+  display: none;
+}
+
+.objects-transfer__skipped {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-5);
+}

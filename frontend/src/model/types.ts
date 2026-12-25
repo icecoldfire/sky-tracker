@@ -1,0 +1,188 @@
+// The data model of the app: the objects of the catalogue and what the sky service
+// (`../astro/service`) computes for them. Angles are in degrees; instants are UTC timestamps with
+// whole seconds, such as "2026-12-24T18:30:00Z".
+
+export type ObjectKind =
+  | 'sun'
+  | 'moon'
+  | 'planet'
+  | 'supernova_remnant'
+  | 'radio_galaxy'
+  | 'quasar'
+  | 'pulsar'
+  | 'hii_region'
+  | 'galactic_center'
+  | 'galaxy'
+  | 'other';
+
+export type ObjectSource = 'builtin' | 'solar_system' | 'custom';
+
+export interface SkyObject {
+  /** Stable slug, e.g. "cas-a", "sun", "jupiter", "custom-<slug>". */
+  id: string;
+  name: string;
+  aliases: string[];
+  kind: ObjectKind;
+  source: ObjectSource;
+  /** ICRS/J2000; null for solar-system bodies, which have no fixed place. */
+  ra_deg: number | null;
+  dec_deg: number | null;
+  /** Approx. flux density at 1.4 GHz in Jy; null when unknown/variable. */
+  flux_jy_1400: number | null;
+  description: string;
+}
+
+export interface Site {
+  name: string;
+  lat: number;
+  lon: number;
+  elevation_m: number;
+}
+
+export type Visibility = 'never' | 'always' | 'rises_and_sets';
+
+/** An object at one instant. */
+export interface Position {
+  object: SkyObject;
+  /**
+   * Apparent place of date (precession, aberration and nutation applied), topocentric for every
+   * solar-system body. `object.ra_deg` stays J2000.
+   */
+  ra_deg: number;
+  dec_deg: number;
+  alt_deg: number;
+  az_deg: number;
+  /** -180..180, negative = east of meridian (rising side). */
+  hour_angle_deg: number;
+  /** alt_deg >= min_alt */
+  is_up: boolean;
+  /** With respect to min_alt at this latitude; for sun/moon/planets: over the coming 48 h. */
+  visibility: Visibility;
+  /** Altitude at upper culmination. */
+  transit_alt_deg: number;
+  /** Next upper culmination at or after `time`. */
+  next_transit: string;
+  /** Altitude at the next lower culmination; negative when that is below the horizon. */
+  lower_transit_alt_deg: number;
+  /** Next lower culmination (hour angle ±180°) at or after `time`. */
+  next_lower_transit: string;
+  /**
+   * Next upward crossing of min_alt; null if never/always. For sun/moon/planets with
+   * "rises_and_sets" it is also null when the crossing is more than 30 days away.
+   */
+  next_rise: string | null;
+  /** Next downward crossing of min_alt; same null rules as `next_rise`. */
+  next_set: string | null;
+}
+
+/** One passage of the meridian: an upper culmination (hour angle 0) or a lower one (±180°). */
+export interface Transit {
+  time: string;
+  alt_deg: number;
+  /** 180 if it culminates south of the zenith, 0 if north. */
+  az_deg: number;
+}
+
+/** One continuous stretch above min_alt, clipped to the window. */
+export interface Pass {
+  object: SkyObject;
+  /** Clipped to window start. */
+  start: string;
+  /** Clipped to window end. */
+  end: string;
+  starts_before_window: boolean;
+  ends_after_window: boolean;
+  /**
+   * Every upper culmination inside [start, end], in time order; empty when the pass is clipped
+   * before/after its culmination. A circumpolar source has one per sidereal day of the window.
+   */
+  transits: Transit[];
+  /**
+   * Every lower culmination inside [start, end], in time order: only a source that stays above
+   * min_alt all day has any.
+   */
+  lower_transits: Transit[];
+  /** Highest altitude reached inside [start, end]. */
+  max_alt_deg: number;
+}
+
+/** Observer position. A type alias (not an interface) so it can be spread into parameter records. */
+export type LatLon = {
+  lat: number;
+  lon: number;
+};
+
+export interface SkyResult {
+  time: string;
+  site: LatLon;
+  min_alt: number;
+  /**
+   * Local mean sidereal time in hours, 0..24. It differs from the apparent sidereal time used for
+   * the hour angles by the equation of the equinoxes, at most about 1.1 s.
+   */
+  lst_hours: number;
+  /** Every object, sorted by alt_deg descending. */
+  positions: Position[];
+}
+
+export interface PassesResult {
+  from: string;
+  to: string;
+  site: LatLon;
+  min_alt: number;
+  /** Sorted by start, then object name. */
+  passes: Pass[];
+}
+
+export interface TrackPoint {
+  time: string;
+  alt_deg: number;
+  az_deg: number;
+}
+
+export interface TrackResult {
+  object: SkyObject;
+  from: string;
+  to: string;
+  step_min: number;
+  points: TrackPoint[];
+}
+
+export interface LookupResult {
+  /** As queried. */
+  name: string;
+  /** Main identifier from SIMBAD, tidied ("NAME " prefix dropped, "M  87" → "M 87"). */
+  resolved_name: string;
+  ra_deg: number;
+  dec_deg: number;
+  /** SIMBAD otype, if available. */
+  object_type: string | null;
+}
+
+export interface NewObject {
+  name: string;
+  ra_deg: number;
+  dec_deg: number;
+  kind?: ObjectKind;
+  description?: string;
+  flux_jy_1400?: number | null;
+}
+
+// ---- Parameters of the sky, passes and track operations ----
+
+/** Where the calculations are done for. */
+export type Observer = LatLon & {
+  /** Height above sea level in metres. */
+  elevation_m: number;
+};
+
+export type SkyParams = Observer & { min_alt: number; time: string };
+
+export type PassesParams = Observer & { min_alt: number; from: string; hours: number };
+
+export type TrackParams = Observer & {
+  id: string;
+  from: string;
+  hours: number;
+  step_min: number;
+};

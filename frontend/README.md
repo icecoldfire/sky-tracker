@@ -1,0 +1,286 @@
+# Sky Tracker
+
+A static single-page app for planning observations with the Urania interferometer in
+Broechem (or from any other place): which radio sources are up, when they transit, and which of them
+drift through the beam of the dishes. Everything is computed in the browser; there is no server
+behind it.
+
+The instrument is a drift-scan interferometer: two fixed dishes on an east–west baseline
+(149 wavelengths, 31.4 m) at 1420.4 MHz (21 cm). Sources are recorded as they drift through the beam
+at meridian passage, so the transit time and the transit altitude are the numbers that matter.
+
+## What it does
+
+- **Plan for** a moment: the date-time field is always in view; typing in it, or stepping a day or
+  a week, fixes the page at that time, and **Now** returns to the live clock. The **window**
+  (12 h to 7 d) is the stretch the passes, the transit schedule and the animation cover.
+- **Dish pointing**: set the elevation of the dishes (towards south or north) and the beam width
+  (HPBW, about 70° × 0.211 m / D for a dish of diameter D). The page then shows the declination the
+  dishes point at, draws the beam on the sky dome, marks the in-beam stretch on the pass timeline,
+  heads the right-hand column with what goes **through the beam** next (time in the beam, transit,
+  offset from the beam centre, duration) and lists only those transits in the schedule ("Show all
+  transits" brings the rest back). With pointing off the headline list shows the next transits. A
+  source's detail panel can point the dishes at it. When the dishes point below the celestial pole,
+  what drifts through the beam is the *lower* culmination of the sources that never set: the page
+  then lists, marks and aims at those, and says so.
+- **Time animation**: the bar under the dome plays the planned window. Play/pause, step back and
+  forward by 10 minutes, back to start, a scrubber over the whole window, and four speeds (1 min,
+  10 min, 1 h and 6 h of sky per second). The markers on the dome and the cursor on the pass
+  timeline move with the animated time, and the read-out gives it as date, time and local sidereal
+  time. The lists and the object table are worked out for where the animation rests: they follow
+  when it pauses, and say which time they are for. Playback stops at the end of the window and
+  pauses when the tab is hidden. With the scrubber focused, Space plays and pauses, the arrow keys
+  move 10 minutes and Page Up/Down one hour; pressing or dragging on the time axis of the pass
+  timeline scrubs as well. With "reduce motion" set in the system, nothing plays by itself and
+  playback moves in one step a second instead of every frame.
+- **Show**: the minimum altitude, a search on name and alias, a minimum flux, and the kinds of
+  object. Kinds are told apart by the shape of their glyph, above and below the limit by filled
+  and outlined; amber is kept for the beam and what is in it.
+- **Add object** adds a source of your own; "Look up" fills in its coordinates by asking the CDS
+  name resolver in Strasbourg (Sesame/SIMBAD) straight from the browser; CDS may redirect the
+  request to one of its mirror sites (at the time of writing the one at CfA Harvard). That lookup
+  is the only request the app ever makes to another party, it is made only on that click, and it
+  carries the name and nothing else; everything else works without a network.
+- **Import or export** writes the custom objects to a JSON file (`sky-tracker-custom-objects.json`,
+  format `sky-tracker/custom-objects`) and reads such a file back: valid new entries are added, the
+  rest is reported with the reason, and nothing existing is replaced.
+- **Print schedule** prints the transit schedule alone, headed by site, window, altitude limit and
+  the pointing in use; always black on white.
+- **Theme**: System, Light or Dark, in the top bar. System follows the colour scheme of the
+  operating system as it changes.
+- **Language**: English or Dutch, in the top bar. Auto follows the languages the browser prefers.
+  Numbers, days and months are written the way of the language; a number may be typed with a
+  decimal point or a decimal comma in either.
+- **Change** (next to the station) replaces the station by a place of your own: name, latitude,
+  longitude and height above sea level.
+
+The beam maths is in `src/lib/beam.ts`. The offset from the beam centre is measured along the
+meridian and the beam is taken as a circle. The time in the beam follows from the cosine rule on
+the sphere, with the source turning around the pole at the sidereal rate, so it also holds close to
+the pole, where a source moves slowly along a strongly curved path. The Moon is about 3 % slower
+than the stars, so its in-beam times are a few per cent too short.
+
+## What is kept in the browser
+
+All in `localStorage`, nothing anywhere else:
+
+| Key                            | What                                             |
+| ------------------------------ | ------------------------------------------------ |
+| `sky-tracker.site.v1`          | A location of your own, when you set one         |
+| `sky-tracker.language.v1`      | English or Dutch; absent while it is Auto        |
+| `sky-tracker.pointing.v1`      | The dish pointing                                |
+| `sky-tracker.custom-objects.v1`| The objects you added                            |
+| `sky-tracker.theme.v1`         | Light or Dark; absent while the theme is System  |
+
+If the browser gives the page no storage, objects you add last until the page is closed, and the
+page says so; stored objects that cannot be read are never overwritten or removed without asking.
+
+## Scripts
+
+| Command                 | What it does                                                            |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `npm run dev`           | Vite dev server on <http://127.0.0.1:5173>                              |
+| `npm run build`         | Type-check with `tsc -b` (TypeScript 7), then `vite build` into `dist/` |
+| `npm run preview`       | Serve the built `dist/`                                                 |
+| `npm run lint`          | ESLint, type-aware for `src`, plus the Node scripts; `--max-warnings 0` |
+| `npm run check:scripts` | Type-check the Node scripts in `scripts/` with `tsc --checkJs`          |
+| `npm test`              | Vitest, run once: both test projects (see below)                        |
+
+Developed and tested on Node 24. Install with `npm ci`. A change is done when all four of
+`npm run lint`, `npm run check:scripts`, `npm run build` and `npm test` pass.
+
+`npm test` runs two Vitest projects: `astro` (the astronomy under `src/astro/`, in plain Node) and
+`app` (everything else, in jsdom, including the accessibility checks with axe).
+
+`src/astro/fixtures/regression/` holds frozen expected outputs that pin the behaviour of the sky
+service (`src/astro/service.ts`). They are only updated deliberately, as a reviewed manual step.
+
+## Hosting
+
+`npm run build` writes a self-contained `dist/`: `index.html`, one script, one stylesheet, the
+worker script and the font files. Every address in it is relative (`base: './'` in
+`vite.config.ts`), so the folder works from the root of a site or from any sub-path, on any server
+that serves static files; no rewrite rules and no server-side code are needed. Opening
+`index.html` straight from disk does not work, because browsers do not start module workers from
+`file:` addresses.
+
+After loading, the page makes no network request except the name lookup described above. The
+fonts (IBM Plex Sans and IBM Plex Mono, weights 400/500/600, latin and latin-ext) are bundled from
+`@fontsource` and served from the same folder.
+
+## Languages
+
+Every text the user sees or hears lives in `src/i18n/locales/en.json` and `nl.json`, grouped by
+part of the page; the components hold none. The layer around the files is small and in-house:
+
+- `{name}` stands for a value, `<name>…</name>` marks a fragment that is shown in its own way (a
+  link, say). A message that depends on a number is an object with a text for each plural category
+  of `Intl.PluralRules`, chosen by the parameter `count`.
+- `t('plan.dateTime', { zone })` gives a text, `rich(…)` one with marked fragments. The keys are
+  typed from `en.json` and the parameters from `placeholders.ts`, so a wrong key or a forgotten
+  parameter does not compile.
+- The files are checked when they are loaded (`messages.ts`) and by the tests: the same keys,
+  placeholders and marks in every language, all plural forms, no empty texts.
+- Modules below the user interface never word an error. They say which one it is as data
+  (`src/model/problem.ts`), and `problemText.ts` finds the sentence.
+
+To add a language, put its JSON file next to the others, with the same keys, and register it with
+one line in `src/i18n/locales/index.ts`. Its name, short code and locale are in the file itself,
+under `language`.
+
+The words used for the astronomy in Dutch:
+
+| English                  | Dutch                       |
+| ------------------------ | --------------------------- |
+| altitude                 | hoogte                      |
+| azimuth                  | azimut                      |
+| right ascension          | rechte klimming             |
+| declination              | declinatie                  |
+| hour angle               | uurhoek                     |
+| sidereal time            | sterrentijd                 |
+| transit                  | (meridiaan)doorgang         |
+| lower culmination        | onderste culminatie         |
+| transit schedule         | doorgangsschema             |
+| rise, set                | opkomst, ondergang          |
+| pass (above the limit)   | periode boven de grens      |
+| minimum altitude         | minimumhoogte               |
+| window                   | tijdvenster                 |
+| dish, dish pointing      | schotel, richting van de schotels |
+| elevation (of a dish)    | elevatie                    |
+| beam, beam width         | bundel, bundelbreedte       |
+| flux density             | fluxdichtheid               |
+| calibrator               | ijkbron                     |
+| height above sea level   | hoogte boven zeeniveau      |
+
+`LST`, `UTC` and the names of zones are the same in both.
+
+## Layout of the code
+
+- `src/astro/` — the astronomy: positions, rise/transit/set, passes (`service.ts` is the entry).
+- `src/skyData/` — `SkyData`, the one interface the user interface gets its data through (sky,
+  passes, tracks, positions, objects, lookup, import and export), with the React context that hands
+  the implementation to the components. `localSkyData.ts` implements it on the catalogue, the
+  store of custom objects, the name lookup and the *engine*. The engine runs `src/astro` in a Web
+  Worker (`engineClient.ts`, `engine.worker.ts`, `runJob.ts`) behind a typed message protocol
+  (`engine.ts`): one job at a time, jobs nobody waits for any more are never sent. The planetary
+  series are therefore loaded by the worker only, and nothing blocks the page: a 7-day window
+  takes about 50 ms to work out, a sky about 25 ms, the positions for one animation frame 1 ms.
+  Tests run the same jobs in place (`directEngine.ts`).
+- `src/model/` — the shapes of the data that passes through `SkyData`.
+- `src/catalog/` — the built-in catalogue (`src/data/catalog.json` plus the Sun, the Moon and the
+  planets), the default site, the rules for custom objects, their store in `localStorage`, and the
+  export file format.
+- `src/lookup/` — the CDS Sesame name lookup.
+- `src/i18n/` — the language files and what puts them on the page (see [Languages](#languages)).
+- `src/lib/` — pure helpers: formatting, sexagesimal parsing, dome and timeline geometry, beam
+  geometry, filters, saved settings, the theme, and the playback (`playback.ts` is the state and
+  its transitions, `playbackController.ts` adds the clock, with injectable animation frames).
+- `src/hooks/` — `useQuery` (a calculation with abort, retry and the last good answer),
+  `useAction`, `useNow`, `usePlayback`.
+- `src/components/` — one `.tsx` and one `.css` per component.
+- `src/styles/` — `tokens.css` (every colour, type size and spacing step; colours are written once
+  as `light-dark(light, dark)`), `fonts.css` and `base.css`.
+- `scripts/generate-vsop87.mjs` — generates `src/astro/vsop87Data.ts` from the official IMCCE files.
+
+## TypeScript 7 and ESLint
+
+`tsc` is the native TypeScript 7 compiler: it comes from the `@typescript/native` alias
+(`npm:typescript@^7.1.2`) and does all type-checking for `npm run build` and
+`npm run check:scripts`. typescript-eslint 8 still needs the classic JavaScript compiler API, which
+TypeScript 7 does not ship, so the `typescript` package name is aliased to Microsoft's
+`@typescript/typescript6` compatibility package; type-aware lint rules therefore run on the
+TypeScript 6.0 API. This is the side-by-side setup described in the TypeScript 7.0 release notes;
+drop the alias once typescript-eslint supports TypeScript 7 directly.
+
+ESLint stays on 9.x: the latest `eslint-plugin-jsx-a11y` (6.10.2) only accepts ESLint up to 9, so
+npm prints a deprecation notice for ESLint 9 on install. Move to ESLint 10 when the plugin supports
+it.
+
+## Astronomy
+
+Everything is computed in `src/astro/`, mostly after J. Meeus, *Astronomical Algorithms*
+(2nd ed.):
+
+- `time.ts` – Julian date, mean and apparent sidereal time (ch. 7, 12), and ΔT = TT − UT: before
+  2005 from the Espenak–Meeus polynomial expressions (NASA eclipse site, "Polynomial Expressions
+  for Delta T"), from 2005 on interpolated between observed USNO/IERS values (2005–2025);
+- `coords.ts` – horizontal and ecliptic coordinates, rigorous precession from J2000 to the date,
+  obliquity, diurnal parallax (ch. 13, 21, 22, 40). Positions of date carry their equinox:
+  mean-equinox positions are paired with mean sidereal time, true-equinox positions with apparent
+  sidereal time;
+- `nutation.ts` – nutation in longitude and obliquity, the 63 terms of the IAU 1980 theory in
+  table 22.A (checked against example 22.a);
+- `apparent.ts` – apparent place of the fixed sources: annual aberration (eq. 23.2) and nutation
+  on top of the precession (checked against example 23.a to 0.05″);
+- `vsop87.ts`, `vsop87Data.ts` – the VSOP87D planetary theory: the evaluator, and the series for
+  Mercury to Neptune and the Earth, generated from the official IMCCE files by
+  `scripts/generate-vsop87.mjs` (the header of `vsop87Data.ts` documents source, cut rule and term
+  counts); checked against the official check values;
+- `sun.ts`, `earth.ts` – apparent position of the Sun from the VSOP87 Earth (ch. 25, higher
+  accuracy);
+- `moon.ts` – the complete series of ch. 47 (60 + 60 periodic terms plus the additive terms), true
+  equinox of date;
+- `planets.ts` – apparent places of Mercury to Neptune from VSOP87: light-time, FK5 correction,
+  aberration and nutation (ch. 33);
+- `ephemeris.ts` – per-calculation interpolation table for the Sun and the planets (cubic through
+  grid points three hours apart, within 0.01″ of the direct computation), so that a scan does not
+  re-evaluate the series thousands of times;
+- `events.ts` – rise/transit/set and passes: analytic for fixed sources, numerical (5-minute scan
+  plus bisection to under a second) for Sun, Moon and planets.
+
+A pass lists **every** upper culmination inside it: a circumpolar source such as Cas A at Broechem
+has one per sidereal day of the window, and a pass clipped by the window before or after its
+culmination has none. It lists every **lower** culmination as well, which only a source that stays
+above the limit all day has: for a fixed source half a sidereal day from the upper one, at altitude
+dec + lat − 90° (north of the equator); for the Sun, the Moon and the planets found by the same
+numerical scan as the upper ones, their own motion included.
+
+### Accuracy
+
+Sun and planets come from the VSOP87D theory (Bretagnon & Francou 1988), with the series truncated for use between 1800 and 2050. Over that span the truncated series keep a planet's geocentric direction within 0.4″ of the full theory (worst measured 0.37″, for Venus, at 5000 evenly spaced epochs) and the Earth's heliocentric position within 0.05″. Outside 1800–2050 the truncation error is not controlled, which is why the app accepts only those years.
+
+Worst deviation from JPL Horizons (geocentric apparent RA/Dec) at ten epochs between 1800 and
+2049:
+
+| Body                 | Worst error                                                      |
+| -------------------- | ---------------------------------------------------------------- |
+| Sun                  | 0.00006°                                                         |
+| Mercury, Venus, Mars | 0.00007°                                                         |
+| Jupiter              | 0.00014°                                                         |
+| Saturn               | 0.00011°                                                         |
+| Uranus               | 0.00042°                                                         |
+| Neptune              | 0.00064°                                                         |
+| Moon                 | 0.0016° (topocentric altitude from a Belgian site within 0.002°) |
+
+0.0004° is a tenth of a second in the time of a transit.
+
+### Remaining approximations
+
+- Altitudes are geometric: no atmospheric refraction.
+- The embedded VSOP87 series are truncated and the truncation was verified for 1800–2050 only
+  (see above); the app accepts the years 1800–2049.
+- Nutation is the 63-term series of Meeus' table 22.A, not the complete 106-term IAU 1980 theory
+  (difference about 0.001″).
+- Fixed sources: no proper motion or parallax, no diurnal aberration (0.3″), no light deflection.
+- ΔT after 2025 is held at the last observed value, 69.14 s. That is a prediction (ΔT has been
+  flat since about 2017); each second of error moves the Moon by 0.5″ and nothing else
+  measurably.
+- The Sun's and planets' positions are for the centre of the disc. The observer's height above sea
+  level only enters the diurnal parallax.
+- For the sky, the passes and the altitude track, fixed sources are reduced to their apparent
+  place once per calculation, at its start, not per sample: over a 168 h window precession,
+  aberration and nutation change it by about 0.001° in total (a quarter of a second in the time of
+  the last transit).
+- The analytic rise/transit/set of fixed sources uses a constant sidereal rate.
+- The numerical scan samples every 5 minutes plus the culmination instants and refines to 0.5 s.
+  It treats the culminations as the extremes of altitude, which is exact for fixed sources and off
+  by seconds for the Moon; a moving body that stays above (or below) the limit for less than that
+  around a culmination can be missed.
+- For Sun, Moon and planets, "always up", "never up" and "rises and sets" describe the coming
+  48 hours; a rise or set further away is searched for up to 30 days ahead and shown as "not
+  within the next 30 days" beyond that.
+- A fixed source that only grazes the limit at culmination (within rounding) counts as never
+  reaching it.
+- Built-in flux densities are approximate literature values (10–20 %), absent where a single
+  number is not meaningful.
+- In-beam times assume the sidereal rate and a circular beam (see "What it does").

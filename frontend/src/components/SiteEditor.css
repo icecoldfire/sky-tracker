@@ -1,0 +1,17 @@
+.site-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.site-editor__coords {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3);
+}
+
+.site-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}

@@ -1,0 +1,266 @@
+.timeline {
+  --timeline-label: 9.5rem;
+  --timeline-row: 1.75rem;
+  --timeline-bar: 0.75rem;
+  --timeline-arrow: 0.5rem;
+  --timeline-detail: 3rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding-bottom: calc(var(--timeline-detail) + var(--sp-2));
+}
+
+.timeline__axis,
+.timeline__row {
+  display: grid;
+  grid-template-columns: var(--timeline-label) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--sp-3);
+}
+
+.timeline__corner {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.timeline__scale {
+  position: relative;
+  height: 2.25rem;
+}
+
+/* The time axis doubles as a scrubber for the animated time (pointer only; the playback bar has
+   the control that works for everyone). */
+.timeline__scale--scrub {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.timeline__tick-label--day {
+  color: var(--ink);
+}
+
+.timeline__tick-label,
+.timeline__now-label {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: var(--fs-label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.timeline__now-label {
+  top: 0;
+  bottom: auto;
+  transform: none;
+  padding-left: var(--sp-1);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.timeline__rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Lies over the tracks of all rows, in the column of the time scale. */
+.timeline__overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--timeline-label) + var(--sp-3));
+  z-index: 1;
+  pointer-events: none;
+}
+
+.timeline__cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--emphasis-width);
+  margin-left: calc(var(--emphasis-width) / -2);
+  background: var(--beam);
+}
+
+.timeline__cursor--sample {
+  position: static;
+  display: inline-block;
+  height: var(--timeline-bar);
+  margin: 0;
+}
+
+.timeline__row {
+  min-height: var(--timeline-row);
+  border-top: var(--rule-width) solid var(--rule-faint);
+}
+
+.timeline__row:hover,
+.timeline__row:focus-within {
+  background: var(--well);
+}
+
+.timeline__row--selected,
+.timeline__row--selected:hover {
+  background: var(--well);
+}
+
+/* Detail line at the foot of the chart: the hint, covered by the times of the row in use. */
+.timeline__detail-hint,
+.timeline__row-detail {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  min-height: var(--timeline-detail);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--well);
+  font-size: var(--fs-label);
+}
+
+.timeline__detail-hint {
+  color: var(--muted);
+}
+
+.timeline__row-detail {
+  display: none;
+  z-index: 1;
+}
+
+.timeline__row:hover > .timeline__row-detail,
+.timeline__row:focus-within > .timeline__row-detail {
+  display: block;
+}
+
+.timeline__label {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.timeline__track {
+  position: relative;
+  height: var(--timeline-row);
+}
+
+.timeline__grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--rule-width);
+  background: var(--rule);
+}
+
+/* Midnight: a heavier line so that day changes stand out. */
+.timeline__grid--day {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--edge);
+}
+
+.timeline__now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink);
+}
+
+.bar {
+  position: absolute;
+  top: calc((var(--timeline-row) - var(--timeline-bar)) / 2);
+  height: var(--timeline-bar);
+  min-width: 3px;
+  background: var(--bar);
+}
+
+/* Open-ended passes: a pointed end instead of a square one (shape, not colour). */
+.bar--open-end {
+  clip-path: polygon(0 0, calc(100% - var(--timeline-arrow)) 0, 100% 50%, calc(100% - var(--timeline-arrow)) 100%, 0 100%);
+}
+
+.bar--open-start {
+  clip-path: polygon(var(--timeline-arrow) 0, 100% 0, 100% 100%, var(--timeline-arrow) 100%, 0 50%);
+}
+
+.bar--open-start.bar--open-end {
+  clip-path: polygon(
+    var(--timeline-arrow) 0,
+    calc(100% - var(--timeline-arrow)) 0,
+    100% 50%,
+    calc(100% - var(--timeline-arrow)) 100%,
+    var(--timeline-arrow) 100%,
+    0 50%
+  );
+}
+
+.bar__transit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+/* Stretch of the pass spent in the beam; the transit tick inside it turns dark to stay visible.
+   The outline keeps the mark apart from the bar where the fill alone would not (light theme). */
+.bar__beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  background: var(--beam-fill);
+  border: var(--rule-width) solid var(--beam-edge);
+}
+
+.bar--in-beam .bar__transit {
+  background: var(--on-beam);
+}
+
+.bar__beam--sample {
+  left: 30%;
+  width: 40%;
+}
+
+.timeline__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.timeline__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.bar--sample {
+  position: relative;
+  top: 0;
+  display: inline-block;
+  width: 2.5rem;
+}
+
+.bar__transit--sample {
+  left: 50%;
+}
+
+@media (max-width: 40rem) {
+  .timeline {
+    --timeline-label: 6rem;
+  }
+}

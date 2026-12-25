@@ -1,0 +1,20 @@
+.show__slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+/* A range input is not one of the bordered fields. */
+.field .show__slider {
+  min-height: var(--control-height-small);
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.show__objects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}

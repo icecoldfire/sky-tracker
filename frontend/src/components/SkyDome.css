@@ -1,0 +1,188 @@
+.dome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.dome__svg {
+  display: block;
+  width: 100%;
+  max-width: var(--dome-max);
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.dome__sky {
+  fill: var(--well);
+}
+
+.dome__ring,
+.dome__axis {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 0.3;
+  stroke-dasharray: 1 2;
+}
+
+.dome__horizon {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+
+.dome__min-alt {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 0.7;
+  stroke-dasharray: 3 2.5;
+}
+
+.dome__meridian {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+/* The beam: an outlined disc with its own caption, so it does not rely on the tint alone. */
+.dome__beam {
+  fill: var(--beam-fill);
+  fill-opacity: 0.25;
+  stroke: var(--beam);
+  stroke-width: 1;
+}
+
+.dome__beam-label {
+  fill: var(--beam);
+  font-size: 6px;
+}
+
+.dome__zenith {
+  fill: var(--ink);
+}
+
+.dome__ring-label,
+.dome__meridian-label,
+.dome__beam-label {
+  font-family: var(--font-mono);
+}
+
+.dome__ring-label,
+.dome__meridian-label {
+  fill: var(--muted);
+  font-size: 6px;
+}
+
+.dome__meridian-label {
+  fill: var(--ink);
+}
+
+.dome__cardinal {
+  fill: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+/* Markers are drawn in the text colour: the shape says what kind of object it is, filled or
+   outlined whether it is above the limit, and the beam colour that it is in the beam now. */
+.dome__marker {
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dome__marker--low {
+  color: var(--muted);
+}
+
+.dome__marker--in-beam {
+  color: var(--beam);
+}
+
+.dome__marker:focus {
+  outline: none;
+}
+
+.dome__hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.dome__marker:focus-visible .dome__hit {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.dome__selection {
+  fill: var(--well);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.dome__label {
+  fill: currentColor;
+  stroke: var(--well);
+  stroke-width: 2.2;
+  paint-order: stroke;
+  font-size: 7px;
+  font-weight: var(--weight-medium);
+}
+
+.dome__marker--low .dome__label {
+  font-weight: var(--weight-regular);
+}
+
+.dome__marker--selected .dome__label {
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+}
+
+.dome__tooltip {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 15rem;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--ground);
+  border: var(--rule-width) solid var(--edge);
+  font-size: var(--fs-label);
+  pointer-events: none;
+}
+
+.dome__tooltip--above {
+  transform: translate(-50%, calc(-100% - var(--sp-3)));
+}
+
+.dome__tooltip--below {
+  transform: translate(-50%, var(--sp-3));
+}
+
+.dome__empty {
+  color: var(--muted);
+  font-size: var(--fs-label);
+  text-align: center;
+}
+
+.dome__legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-1) var(--sp-4);
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.dome__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.dome__legend-beam {
+  width: 0.75rem;
+  height: 0.75rem;
+  background: color-mix(in srgb, var(--beam-fill) 25%, transparent);
+  border: var(--rule-width) solid var(--beam);
+}

@@ -1,0 +1,100 @@
+.schedule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.schedule__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.schedule__context {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.schedule__table {
+  min-width: 30rem;
+}
+
+.schedule__table td,
+.schedule__table th {
+  white-space: nowrap;
+}
+
+.schedule__beam {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--sp-4);
+  font-size: var(--fs-sm);
+}
+
+.schedule__day th,
+.schedule__day:hover th {
+  padding-top: var(--sp-4);
+  background: var(--ground);
+  border-top: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--weight-strong);
+}
+
+/* Transits through the beam: a leading edge in the beam colour, beside the "In beam" column. */
+.schedule__row--beam > :first-child {
+  border-left: var(--mark-width) solid var(--beam);
+  padding-left: var(--sp-2);
+}
+
+.schedule__row--past > td {
+  color: var(--muted);
+}
+
+.schedule__past {
+  font-size: var(--fs-label);
+}
+
+/* Colours come from the print theme in tokens.css; this is layout for paper only. */
+@media print {
+  .schedule__context,
+  .schedule__table {
+    font-size: 11pt;
+  }
+
+  .schedule__table {
+    min-width: 0;
+  }
+
+  .schedule__table .row__name {
+    text-decoration: none;
+  }
+
+  .schedule__table tr {
+    break-inside: avoid;
+  }
+
+  /* Repeat the column headings on every page, and never leave a day heading orphaned. */
+  .schedule__table thead {
+    display: table-header-group;
+  }
+
+  .schedule__day {
+    break-after: avoid;
+  }
+
+  .schedule__day + tr > * {
+    border-top: 1.5pt solid var(--edge);
+  }
+}
+
+/* Says that a row is the passage below the pole; on its own line, so the column stays narrow. */
+.schedule__lower {
+  display: block;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}

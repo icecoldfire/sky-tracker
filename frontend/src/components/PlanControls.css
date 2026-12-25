@@ -1,0 +1,55 @@
+.plan__datetime {
+  width: 100%;
+  min-height: var(--control-height-large);
+  font-size: 1rem;
+  font-weight: var(--weight-medium);
+}
+
+.plan__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.plan__steps .btn {
+  padding: 0 var(--sp-2);
+}
+
+/* "Now" is the one action in the beam colour: it puts the page back on the live sky. The outline
+   keeps the button's edge visible on a light ground; pressed, it stands on a heavy line. */
+.plan__now {
+  background: var(--beam-fill);
+  border-color: var(--beam-edge);
+  color: var(--on-beam);
+  font-weight: var(--weight-strong);
+}
+
+.plan__now[aria-pressed='true'] {
+  border-bottom: var(--mark-width) solid var(--on-beam);
+}
+
+.plan__mode {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+/* Filled square = following the clock, outlined square = held at a fixed time. */
+.plan__mode-mark {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: var(--rule-width) solid var(--ink);
+}
+
+.plan__mode--live .plan__mode-mark {
+  background: var(--ink);
+}
+
+.plan__window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}

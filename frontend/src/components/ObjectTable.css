@@ -1,0 +1,75 @@
+.objects {
+  min-width: 58rem;
+}
+
+.objects td {
+  white-space: nowrap;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  background: none;
+  border: 0;
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.is-num .sort {
+  flex-direction: row-reverse;
+}
+
+.sort__arrow {
+  font-size: 0.6rem;
+}
+
+th[aria-sort='ascending'] .sort,
+th[aria-sort='descending'] .sort {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.row th {
+  white-space: nowrap;
+}
+
+.row__aliases {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.row--down > td,
+.row--down .row__aliases {
+  color: var(--muted);
+}
+
+/* The status is a word; a filled, outlined or absent square in front of it repeats it. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.status::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border: var(--rule-width) solid currentColor;
+}
+
+.status--up::before {
+  background: currentColor;
+}
+
+.status--down {
+  color: var(--muted);
+}
+
+.status--down::before {
+  border-style: dashed;
+}

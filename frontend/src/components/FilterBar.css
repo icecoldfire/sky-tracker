@@ -1,0 +1,53 @@
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.filters__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.filters__row input[type='search'] {
+  min-height: var(--control-height-large);
+}
+
+.filters__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+}
+
+.filters__kinds legend {
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+/* A kind to filter on: a plain checkbox with the kind's glyph; the ones ticked are in ink. */
+.filters__kind {
+  min-height: var(--control-height-small);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.filters__kind .kind-icon {
+  color: currentColor;
+}
+
+.filters__kind:hover,
+.filters__kind:has(input:checked) {
+  color: var(--ink);
+}
+
+.filters__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: var(--control-height-small);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

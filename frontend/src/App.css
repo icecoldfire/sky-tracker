@@ -1,0 +1,121 @@
+/* The page: a bar across the top, three columns divided by rules (planning, sky, beam), then the
+   timeline, the table and the schedule, each a full-width section under a rule. Narrower
+   windows stack the columns in that order. */
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app > .storage-notice {
+  margin: 0 var(--page-gutter);
+}
+
+.app__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app__controls,
+.app__sky,
+.app__beam {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--sp-6) var(--page-gutter);
+}
+
+/* Stacked: the three groups of controls share the width. */
+.app__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--sp-6) var(--sp-7);
+  align-items: start;
+}
+
+.app__sky {
+  gap: var(--sp-5);
+  border-top: var(--rule-width) solid var(--rule);
+}
+
+.app__beam {
+  gap: var(--sp-6);
+  border-top: var(--rule-width) solid var(--rule);
+}
+
+.app__sky-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-5);
+}
+
+.app__sky-title {
+  font-size: var(--fs-xl);
+  font-weight: var(--weight-medium);
+}
+
+.app__sky-summary {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.app__sky-summary strong {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.app__sky-summary strong.in-beam {
+  color: var(--beam);
+}
+
+.app__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-5) var(--page-gutter) var(--sp-6);
+  border-top: var(--rule-width) solid var(--rule);
+}
+
+.app__section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.app__section-sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Wide windows: planning on the left, the sky in the middle, the beam on the right. */
+@media (min-width: 80rem) {
+  .app__columns {
+    grid-template-columns: var(--side-column) minmax(0, 1fr) var(--beam-column);
+  }
+
+  .app__controls {
+    display: flex;
+    gap: var(--sp-7);
+  }
+
+  .app__sky,
+  .app__beam {
+    border-top: 0;
+    border-left: var(--rule-width) solid var(--rule);
+  }
+}
+
+@media print {
+  .app {
+    min-height: 0;
+  }
+
+  .app__section {
+    padding: 0;
+    border: 0;
+  }
+}

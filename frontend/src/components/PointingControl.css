@@ -1,0 +1,47 @@
+.pointing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.pointing__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.pointing__input {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.pointing__input input {
+  width: 5.5rem;
+  min-height: var(--control-height-large);
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  font-weight: var(--weight-medium);
+}
+
+.pointing__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.pointing__slider {
+  width: 100%;
+}
+
+.pointing__readout {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.pointing__readout strong {
+  color: var(--beam);
+  font-weight: var(--weight-strong);
+}

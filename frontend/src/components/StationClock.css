@@ -1,0 +1,27 @@
+.station-clock {
+  display: flex;
+  gap: var(--sp-6);
+}
+
+.station-clock > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.station-clock dt {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  letter-spacing: 0.08em;
+}
+
+.station-clock abbr {
+  text-decoration: none;
+}
+
+.station-clock dd {
+  font-size: var(--fs-readout);
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-tight);
+}

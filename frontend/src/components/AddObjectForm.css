@@ -1,0 +1,41 @@
+.add-object {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0;
+  border-top: var(--rule-width) solid var(--rule);
+  border-bottom: var(--rule-width) solid var(--rule);
+}
+
+.add-object__note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.add-object__lookup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.add-object__lookup .btn {
+  /* Line the button up with the input, below the label. */
+  margin-top: calc(var(--fs-label) * var(--lh-body) + var(--sp-1));
+}
+
+.add-object__lookup-result:empty {
+  display: none;
+}
+
+.add-object__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--sp-3);
+}
+
+.add-object__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
