@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../i18n/context';
 import { pointedDeclination } from '../astro/pointing';
-import { beamWidthForDish, H_LINE_WAVELENGTH_M, HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER } from '../lib/beam';
+import { OBSERVING_WAVELENGTH_M } from '../catalog/site';
+import { beamWidthForDish, HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER } from '../lib/beam';
 import type { MeridianSide } from '../astro/pointing';
 import {
   BEAM_WIDTH_MAX_DEG,
@@ -21,6 +22,8 @@ const ELEVATION_SLIDER_STEP = 0.5;
 /** Dish diameter, in metres, used for the worked example in the beam-width hint. */
 const EXAMPLE_DISH_M = 3;
 const CM_PER_M = 100;
+const WAVELENGTH_CM_DIGITS = 1;
+const WAVELENGTH_M_DIGITS = 3;
 const SIDES: readonly MeridianSide[] = ['south', 'north'];
 
 interface DegreeFieldProps {
@@ -188,9 +191,9 @@ export function PointingControl({ settings, onChange, latDeg }: PointingControlP
             step: 10 ** -POINTING_DIGITS,
             minWidth: BEAM_WIDTH_MIN_DEG,
             maxWidth: BEAM_WIDTH_MAX_DEG,
-            wavelengthCm: Math.round(H_LINE_WAVELENGTH_M * CM_PER_M),
+            wavelengthCm: format.fixed(OBSERVING_WAVELENGTH_M * CM_PER_M, WAVELENGTH_CM_DIGITS),
             factor: HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER,
-            wavelength: H_LINE_WAVELENGTH_M,
+            wavelength: format.fixed(OBSERVING_WAVELENGTH_M, WAVELENGTH_M_DIGITS),
             diameter: EXAMPLE_DISH_M,
             exampleWidth: format.deg(beamWidthForDish(EXAMPLE_DISH_M), POINTING_DIGITS),
           })}

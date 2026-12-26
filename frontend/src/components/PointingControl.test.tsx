@@ -162,7 +162,7 @@ describe('PointingControl', () => {
 
   it('gives the beam-width rule of thumb with a worked example', () => {
     renderControl(ON);
-    expect(screen.getByText(/about 70° × 0\.211 m \/ D \(3 m → 4\.9°\)/)).toBeTruthy();
+    expect(screen.getByText(/at 21\.2 cm the beam is about 70° × 0\.212 m \/ D \(3 m → 4\.9°\)/)).toBeTruthy();
   });
 
   it('has no accessibility violations, on or off', async () => {

@@ -4,11 +4,10 @@
 
 import { isBelowPole, pointingTarget, separationFromBeam } from '../astro/pointing';
 import type { MeridianPoint, Pointing } from '../astro/pointing';
+import { OBSERVING_WAVELENGTH_M } from '../catalog/site';
 
 /** HPBW of a uniformly illuminated-ish dish is about this many degrees times wavelength/diameter. */
 export const HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER = 70;
-/** Wavelength of the 1420.4 MHz hydrogen line the interferometer observes at, in metres. */
-export const H_LINE_WAVELENGTH_M = 0.211;
 
 export function samePointing(a: Pointing, b: Pointing): boolean {
   return a.elevationDeg === b.elevationDeg && a.direction === b.direction && a.beamWidthDeg === b.beamWidthDeg;
@@ -29,7 +28,7 @@ export function pointingFor(transit: MeridianPoint, beamWidthDeg: number): Point
   return { elevationDeg: transit.altDeg, direction: transit.side, beamWidthDeg };
 }
 
-/** Approximate half-power beam width of a dish of the given diameter at 21 cm: 70° × λ / D. */
+/** Approximate half-power beam width of a dish of the given diameter at the observing wavelength: 70° × λ / D. */
 export function beamWidthForDish(diameterM: number): number {
-  return (HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER * H_LINE_WAVELENGTH_M) / diameterM;
+  return (HPBW_DEG_PER_WAVELENGTH_OVER_DIAMETER * OBSERVING_WAVELENGTH_M) / diameterM;
 }

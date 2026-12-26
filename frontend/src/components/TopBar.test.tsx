@@ -42,7 +42,7 @@ describe('TopBar', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Tracker' })).toBeTruthy();
     expect(station().getByText('Urania interferometer')).toBeTruthy();
     expect(station().getByRole('paragraph').textContent).toBe(
-      '51.190° N, 4.581° E · 1420.4 MHz · baseline 149 wavelengths east–west',
+      '51.190° N, 4.581° E · 1415.6 MHz · baseline 149 wavelengths east–west',
     );
   });
 

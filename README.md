@@ -3,7 +3,7 @@
 Which radio sources drift through the beam of the Urania interferometer, and when?
 
 Sky Tracker is a planning tool for the drift-scan radio interferometer of Volkssterrenwacht Urania
-at Broechem, Belgium: two fixed dishes on an east–west baseline, observing at 1420.4 MHz (21 cm).
+at Broechem, Belgium: two fixed dishes on an east–west baseline, observing at 1415.6 MHz (21.2 cm).
 The dishes do not track. A source is recorded while the rotation of the sky carries it through the
 beam, so planning an observation means knowing what crosses the beam, and at what time.
 
@@ -36,8 +36,8 @@ beam, so planning an observation means knowing what crosses the beam, and at wha
 The app is in English and Dutch, with a light and a dark theme. Both follow your system until
 you choose.
 
-| Passes and beam crossings | Light theme |
-|---|---|
+| Passes and beam crossings                                                               | Light theme                                                              |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | ![Timeline of passes, with beam crossings in amber](docs/screenshots/timeline-dark.jpg) | ![The same page in the light theme](docs/screenshots/overview-light.jpg) |
 
 ## Privacy
@@ -52,15 +52,15 @@ only when you press the look-up button.
 Worst difference from JPL Horizons at ten dates between 1800 and 2049. The test suite fails if
 any of these gets worse than its documented limit.
 
-| Body | Worst error |
-|---|---|
-| Sun | 0.00006° |
-| Mercury, Venus, Mars | 0.00007° |
-| Jupiter | 0.00014° |
-| Saturn | 0.00011° |
-| Uranus | 0.00042° |
-| Neptune | 0.00064° |
-| Moon | 0.0016° |
+| Body                 | Worst error |
+| -------------------- | ----------- |
+| Sun                  | 0.00006°    |
+| Mercury, Venus, Mars | 0.00007°    |
+| Jupiter              | 0.00014°    |
+| Saturn               | 0.00011°    |
+| Uranus               | 0.00042°    |
+| Neptune              | 0.00064°    |
+| Moon                 | 0.0016°     |
 
 An error of 0.0004° is about a tenth of a second in the time of a transit. Altitudes are
 geometric: atmospheric refraction is not applied. The algorithms, their sources and the full list
@@ -94,8 +94,8 @@ npm test
 
 ## Credits and sources
 
-- **Algorithms**: J. Meeus, *Astronomical Algorithms*, 2nd ed. (Willmann-Bell, 1998).
-- **Sun and planets**: the VSOP87D theory, P. Bretagnon and G. Francou, *Astron. Astrophys.*
+- **Algorithms**: J. Meeus, _Astronomical Algorithms_, 2nd ed. (Willmann-Bell, 1998).
+- **Sun and planets**: the VSOP87D theory, P. Bretagnon and G. Francou, _Astron. Astrophys._
   202, 309 (1988); series from the [IMCCE](https://ftp.imcce.fr/pub/ephem/planets/vsop87/),
   truncated for 1800–2050.
 - **Nutation**: the IAU 1980 theory.

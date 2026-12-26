@@ -152,7 +152,7 @@ describe('App in Dutch', () => {
     const station = controlGroup('Waarnemingsstation');
     expect(station.getByText('Urania-interferometer')).toBeTruthy();
     expect(station.getByText('51,190° NB, 4,581° OL')).toBeTruthy();
-    expect(station.getByText(/1420,4 MHz · basislijn van 149 golflengten/)).toBeTruthy();
+    expect(station.getByText(/1415,6 MHz · basislijn van 149 golflengten/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Hemel boven de Urania-interferometer' })).toBeTruthy();
     expect(screen.getByText('do 24 dec 2026 19:00 CET')).toBeTruthy();
     expect(

@@ -15,9 +15,9 @@ describe('pointingFor', () => {
 });
 
 describe('beamWidthForDish', () => {
-  it('is about 70° × 0.211 m / D', () => {
-    expect(beamWidthForDish(3)).toBeCloseTo(4.92, 2);
-    expect(beamWidthForDish(1.5)).toBeCloseTo(9.85, 2);
+  it('is about 70° × 0.212 m / D', () => {
+    expect(beamWidthForDish(3)).toBeCloseTo(4.94, 2);
+    expect(beamWidthForDish(1.5)).toBeCloseTo(9.88, 2);
     expect(beamWidthForDish(6)).toBeCloseTo(beamWidthForDish(3) / 2, 9);
   });
 });

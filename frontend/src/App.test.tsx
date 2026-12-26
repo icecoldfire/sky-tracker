@@ -22,7 +22,7 @@ describe('App: loaded', () => {
     const station = controlGroup('Station');
     expect(station.getByText('Urania interferometer')).toBeTruthy();
     expect(station.getByText('51.190° N, 4.581° E')).toBeTruthy();
-    expect(station.getByText(/1420\.4 MHz · baseline 149 wavelengths east–west/)).toBeTruthy();
+    expect(station.getByText(/1415\.6 MHz · baseline 149 wavelengths east–west/)).toBeTruthy();
     expect(screen.getByTestId('clock-lst').textContent).toMatch(/^\d\d:\d\d:\d\d$/);
     expect(screen.getByTestId('clock-time').textContent).toBe('19:00:00');
     expect(screen.getByRole('heading', { name: 'Sky over Urania interferometer' })).toBeTruthy();

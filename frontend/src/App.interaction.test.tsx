@@ -59,7 +59,7 @@ describe('App: site', () => {
     expect(station.getByText('Back garden')).toBeTruthy();
     expect(station.getByText('50.850° N, 4.350° E')).toBeTruthy();
     // The instrument stands at the station, not in the back garden.
-    expect(station.queryByText(/1420\.4 MHz/)).toBeNull();
+    expect(station.queryByText(/1415\.6 MHz/)).toBeNull();
     expect(screen.getByRole('heading', { name: 'Sky over Back garden' })).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'Observing location' })).toBeNull();
     await objectsTable();

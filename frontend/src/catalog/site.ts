@@ -9,7 +9,13 @@ export const DEFAULT_SITE: Site = {
 };
 
 /**
- * The instrument at that site: two fixed dishes on an east–west baseline of 149 wavelengths
- * (31.4 m), observing the 21 cm hydrogen line.
+ * The instrument at that site: two fixed dishes on an east–west baseline of 149 wavelengths,
+ * observing at 1415.6 MHz, just below the 1420.4 MHz hydrogen line.
  */
-export const INSTRUMENT = { frequencyMhz: 1420.4, baselineWavelengths: 149 } as const;
+export const INSTRUMENT = { frequencyMhz: 1415.6, baselineWavelengths: 149 } as const;
+
+const SPEED_OF_LIGHT_M_PER_S = 299_792_458;
+const HZ_PER_MHZ = 1e6;
+
+/** Wavelength the interferometer observes at, in metres (21.2 cm). */
+export const OBSERVING_WAVELENGTH_M = SPEED_OF_LIGHT_M_PER_S / (INSTRUMENT.frequencyMhz * HZ_PER_MHZ);

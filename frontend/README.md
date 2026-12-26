@@ -6,7 +6,7 @@ drift through the beam of the dishes. Everything is computed in the browser; the
 behind it.
 
 The instrument is a drift-scan interferometer: two fixed dishes on an east–west baseline
-(149 wavelengths, 31.4 m) at 1420.4 MHz (21 cm). Sources are recorded as they drift through the beam
+(149 wavelengths) at 1415.6 MHz (21.2 cm), just below the hydrogen line. Sources are recorded as they drift through the beam
 at meridian passage, so the transit time and the transit altitude are the numbers that matter.
 
 ## What it does
@@ -19,7 +19,7 @@ at meridian passage, so the transit time and the transit altitude are the number
   the night summer time ends, means the first of the two; the page says so, and with times shown in
   UTC either can be chosen.
 - **Dish pointing**: set the elevation of the dishes (towards south or north) and the beam width
-  (HPBW, about 70° × 0.211 m / D for a dish of diameter D). The page then shows the declination the
+  (HPBW, about 70° × 0.212 m / D for a dish of diameter D). The page then shows the declination the
   dishes point at, draws the beam on the sky dome, marks the time in the beam on the pass timeline,
   heads the right-hand column with what goes **through the beam** next (time in the beam, transit,
   offset from the beam centre, duration) and lists only those crossings in the schedule ("Show all
